@@ -314,7 +314,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.27 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.28 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -790,13 +790,17 @@ async function ecrireInfo(d, numero, nom, opts){
 /* ===== Dépôt ===== */
 const IGNORES = ["desktop.ini","thumbs.db",".ds_store"];
 const isLeve = n => EXT_LEVE.includes(ext(n));
+/* _MODIF : accepte « _MODIF », « -MODIF » ou « MODIF » collé à la fin (constat 112); s'il y en a plusieurs, préfère <LEVÉ>_MODIF exact (constat 113) */
+const RE_MODIF = /[-_ ]?MODIF$/i;
+const choisirModif = (noms, cle) => { const m = noms.filter(n => RE_MODIF.test(base(n))); const k = String(cle || "").toUpperCase();
+  return m.find(n => base(n).toUpperCase().replace(/[-_ ]MODIF$/, "") === k) || m.sort((a, b) => a.length - b.length)[0] || ""; };
 // Clé de lot d'un fichier de levé : les 16 premiers caractères si le nom est suivi d'un suffixe (_MODIF, _V2…)
-function leveKey(n){ const b = base(n).toUpperCase(); const m = b.match(/^([A-Z0-9]{16})(_.*)?$/); return m ? m[1] : b; }
+function leveKey(n){ const b = base(n).toUpperCase(); const m = b.match(/^([A-Z0-9]{16})([-_ ].*)?$/); return m ? m[1] : b; }   // « -modif », « _MON », « FACTEUR 1 »… suivent leur levé (c. 112)
 // Choisit le fichier de levé principal : nom exact (sans suffixe), sinon le premier .txt/.csv
 function choisirLeve(noms, indice){
   const t = noms.filter(n => !n.includes("/") && isLeve(n));
   const ind = indice ? indice.toUpperCase() : null;
-  return t.find(n => ind && base(n).toUpperCase() === ind) || t.find(n => /^[A-Z0-9]{16}$/i.test(base(n))) || t.find(n => !/_MODIF$/i.test(base(n))) || t[0] || null;
+  return t.find(n => ind && base(n).toUpperCase() === ind) || t.find(n => /^[A-Z0-9]{16}$/i.test(base(n))) || t.find(n => !RE_MODIF.test(base(n))) || t[0] || null;
 }
 function addItems(items){
   for (const it of items){
@@ -862,7 +866,7 @@ function renderPending(){
     const ms = membres(l);
     const haut = ms.filter(p => !p.rel.includes("/")), sous = ms.length - haut.length;
     const dossiers = [...new Set(ms.filter(p => p.rel.includes("/")).map(p => p.rel.split("/")[0]))];
-    const modif = haut.find(p => /_MODIF$/i.test(base(p.file.name)));
+    const modif = haut.find(p => RE_MODIF.test(base(p.file.name)));
     const etat = !l.parse ? `<span class="state warn">${l.groupe ? "Aucun levé trouvé" : "Documents sans levé"}</span>` : l.parse.ok ? `<span class="state ok">Conforme</span>` : `<span class="state warn">À vérifier</span>`;
     const pr = l.parse;
     return `<div class="lot">
@@ -1121,7 +1125,7 @@ async function repartir(liste){
         const photos = l.fichiers.filter(n => EXT_PHOTO.includes(ext(n)));
         const rapports = l.fichiers.filter(isRapport);
         const carnets = l.fichiers.filter(n => EXT_CARNET.includes(ext(n)) && !isRapport(n));
-        const modif = l.fichiers.find(n => /_MODIF$/i.test(base(n)) && isLeve(n)) || "";
+        const modif = choisirModif(l.fichiers.filter(isLeve), l.leve ? leveKey(l.leve) : nomLot);
         const autres = l.fichiers.filter(n => n !== l.leve && n !== modif && !photos.includes(n) && !carnets.includes(n) && !rapports.includes(n)).concat((l.sousDossiers || []).map(n => `[dossier] ${n}`));
         const p = l.parse;
         rows.push({
