@@ -314,7 +314,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.28 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.29 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -825,6 +825,13 @@ function buildLots(){
     const corrAuto = pr?.ancien && leveNom ? remplacerSect(leveKey(leveNom).toUpperCase(), pr.ancien.nouveau) : "";
     return {key, nom, groupe, leveNom, parse:pr, contrat: prev[key]?.contrat ?? (c ? c.nom : ""), remarque: prev[key]?.remarque ?? "", instrument: prev[key]?.instrument ?? "", corr: prev[key]?.corr ?? corrAuto, motif: prev[key]?.motif ?? ""}; };
   lots = [];
+  // 0. Dossier de données brutes glissé à côté de son levé (ex. 260708A0055MON70_3138_0708_050158 avec 260708A0055MON70.txt) :
+  //    il rejoint le lot du levé comme sous-dossier, au lieu de former un lot « Aucun levé trouvé » (constats 107, 114)
+  const clesLibres = new Set(pending.filter(p => !p.groupe && isLeve(p.file.name)).map(p => leveKey(p.file.name)));
+  for (const g of [...new Set(pending.filter(p => p.groupe).map(p => p.groupe))]){
+    const ms = pending.filter(p => p.groupe === g), k = leveKey(g);
+    if (!choisirLeve(ms.map(p => p.rel), g) && clesLibres.has(k)) ms.forEach(p => { p.groupe = null; p.rel = g + "/" + p.rel; p.rattache = k; });
+  }
   // 1. Dossiers glissés : un dossier = un lot, nommé comme le dossier
   for (const g of [...new Set(pending.filter(p => p.groupe).map(p => p.groupe))]){
     const membres = pending.filter(p => p.groupe === g);
@@ -835,10 +842,11 @@ function buildLots(){
   // 2. Fichiers de levé isolés : regroupés par leurs 16 premiers caractères (le _MODIF suit son levé)
   const libres = pending.filter(p => !p.groupe);
   const parCle = {};
-  for (const p of libres.filter(p => isLeve(p.file.name))) (parCle[leveKey(p.file.name)] ??= []).push(p);
+  for (const p of libres.filter(p => isLeve(p.file.name) && !p.rel.includes("/"))) (parCle[leveKey(p.file.name)] ??= []).push(p);
   for (const [k, ps] of Object.entries(parCle)){ ps.forEach(p => p.lot = k); lots.push(mk(k, k, choisirLeve(ps.map(p => p.file.name), k), null)); }
   // 3. Autres fichiers isolés : rattachés à un lot, ou lot de documents
-  const autres = libres.filter(p => !isLeve(p.file.name));
+  const autres = libres.filter(p => !isLeve(p.file.name) || p.rel.includes("/"));
+  for (const a of autres) if (a.rattache && lots.some(l => l.key === a.rattache)) a.lot = a.rattache;
   if (!lots.length && autres.length) lots.push({...mk("DOC", `DOC_${stamp()}`, null, null), nom: prev.DOC?.nom ?? `DOC_${stamp()}`});
   for (const a of autres) if (!a.lot || !lots.some(l => l.key === a.lot)) a.lot = lots[0]?.key ?? null;
   for (const l of lots){
@@ -893,7 +901,7 @@ function renderPending(){
       ${haut.some(p => EXT_PHOTO.includes(ext(p.file.name))) ? `<div class="chips" style="margin-top:4px">${haut.filter(p => EXT_PHOTO.includes(ext(p.file.name))).map(p => `<span class="chip">${esc(p.file.name)}<button type="button" class="x-ph" data-rmp="${pending.indexOf(p)}" title="Retirer cette photo du lot (elle ne sera pas déposée)">✕</button></span>`).join("")}${haut.some(p => isHeic(p.file.name)) ? `<span class="small muted">Les photos HEIC (iPhone) reçoivent une copie JPEG au dépôt.</span>` : ""}</div>` : ""}
     </div>`;
   }).join("");
-  const libres = pending.filter(p => !p.groupe && !isLeve(p.file.name));
+  const libres = pending.filter(p => !p.groupe && !p.rel.includes("/") && !isLeve(p.file.name));
   if (lots.length > 1 && libres.length){
     box.insertAdjacentHTML("beforeend", `<div class="lot"><h3>Rattacher les photos et documents</h3>${libres.map(p => `<div class="row small" style="margin-top:6px;align-items:center"><span style="min-width:220px">${esc(p.file.name)}</span><select data-att="${pending.indexOf(p)}">${lots.map(l => `<option value="${esc(l.key)}" ${p.lot===l.key?"selected":""}>${esc(l.nom)}</option>`).join("")}</select></div>`).join("")}</div>`);
   }
