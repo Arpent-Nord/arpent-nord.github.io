@@ -313,7 +313,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.25 (2026-10-28).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.26 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -344,6 +344,7 @@ const isGnss = n => BRUT_GNSS.includes(ext(n)) || /\.\d\d[ongl]$/i.test(n);
 const TYPES = {"1":"Levé","2":"Implantation","3":"Quantité","4":"TQC","5":"Contrôle","6":"Relevé conjoint","7":"Tiers"};
 let NAT = {ANC:"Ancrage",ARM:"Armature",BAT:"Bathymétrie",BET:"Béton",BLL:"Ballast",BOR:"Bordure",COF:"Coffrage",CUL:"Culée",DEC:"Décapage",DIV:"Divers",DRA:"Drainage",EMP:"Empierrement",ENV:"Environnement",EXC:"Déblai, terrain excavé",FOR:"Forage",FOS:"Fossé",GAZ:"Conduites de gaz",GEO:"Géogrille",GLI:"Glissière",GRF:"Granulaire de fondation (MG20)",GRS:"Granulaire de sous-fondation (MG112)",INF:"Infra",INI:"Terrain initial",JPV:"Juste pour voir",MEM:"Membrane géotextile",MON:"Monitoring de structure",MUR:"Mur de soutènement",PAL:"Palplanche",PAV:"Pavage",PIE:"Pieux / caissons",PIL:"Pile de réserve",PLU:"Égout pluvial",PON:"Pont et ponceau",POU:"Poutre",REM:"Remblai",ROB:"Boulon d'ancrage",ROC:"Roc (naturel en place, initial après décapage, ou excavé)",SAN:"Égout sanitaire",SCI:"Sciage",SIG:"Signalisation routière",SON:"Sondage",SST:"Santé et sécurité",STA:"Réseau de stations",SUE:"Surexcavation",TAB:"Tablier",TNN:"Terrain naturel",TRA:"Transition",TRO:"Trottoir",UTI:"Utilités publiques"};
 let ARPENTEURS = {}; // ss -> nom (chargé de _SYSTEME/reference.json)
+let REF_CHEMINS = {}; // chemins des dossiers de contrats (reference.json, Administration)
 let ACTIFS = null;   // codes actifs (liste « Déposé par »)
 let ARP_HIST = {};   // ss -> [{nom, debut, fin}] : un code peut avoir eu plusieurs titulaires au fil du temps
 // Arpenteur titulaire du code à la date du levé (AAAA-MM-JJ); sans date, le titulaire le plus récent
@@ -352,7 +353,7 @@ function arpenteurA(ss, date){
   if (date){ const m = h.find(a => (!a.debut || a.debut <= date) && (!a.fin || date <= a.fin)); if (m) return m.nom; if (h.some(a => a.debut || a.fin)) return ""; }
   return h[h.length - 1].nom;
 }
-const IDX_COLS = ["Statut","Version_modifiee","Carnet","Rapport_terrain","Rapport_implantation","NomFichier","Nom_terrain","Date_Leve","Secteur","Type","NAT","Nature","SS","Arpenteur","Remarques","Photos","Instrument","Autres_fichiers","Dossier","Chemin_Leve","Chemin_Brutes","Chemin_Photos","Depose_par","Date_Depot","Date_Repartition","Traite_par","Date_Traitement","Dessin","Mis_dans_DWG","Verifie","Validation"];
+const IDX_COLS = ["Statut","Version_modifiee","Carnet","Rapport_terrain","Rapport_implantation","NomFichier","Nom_terrain","Date_Leve","Secteur","Type","NAT","Nature","SS","Arpenteur","Remarques","Photos","Instrument","Autres_fichiers","Dossier","Chemin_Leve","Chemin_Brutes","Chemin_Photos","Depose_par","Date_Depot","Date_Repartition","Traite_par","Date_Traitement","Dessin","Mis_dans_DWG","Verifie","Validation","Date_Classement"];
 const RETIRES_PATH = ["01_LEVES", "INDEX_LEVES_RETIRES.csv"];
 const isRapport = n => /_rapport\.html?$/i.test(n);
 const isHeic = n => /\.hei[cf]$/i.test(n);
@@ -490,6 +491,7 @@ async function useRoot(h){
   $("#connDot").classList.add("on");
   $("#connPath").textContent = h.name;
   $("#btnReconnect").hidden = true;
+  REF_CHEMINS = {}; majRacine();
   $("#connHint").innerHTML = /RODAGE|TEST/i.test(h.name) ? `<span style="color:var(--warn)">Mode rodage : vous travaillez dans « ${esc(h.name)} ». Rien n'est écrit dans les contrats actifs.</span>` :
     h.name.toUpperCase().includes("ACTIF") ? "Connecté. Les dossiers des contrats AN- et MA- sont reconnus automatiquement." :
     `<span style="color:var(--warn)">Attention : le dossier choisi s'appelle « ${esc(h.name)} ». Il devrait s'agir de 01_ACTIFS.</span>`;
@@ -534,11 +536,12 @@ async function loadReference(){
       for (const a of ref.arpenteurs) if (a.actif !== false) ARPENTEURS[String(a.ss).padStart(2,"0")] = a.nom;
     }
     if (Array.isArray(ref.nat)) NAT = Object.fromEntries(ref.nat.map(n => [n.code, n.description]));
+    REF_CHEMINS = ref.chemins || {}; majRacine();
     if (Array.isArray(ref.brutes?.demander)) BRUT_DEMANDER = ref.brutes.demander.map(x => x.toLowerCase());
     if (Array.isArray(ref.brutes?.gnss)) BRUT_GNSS = ref.brutes.gnss.map(x => x.toLowerCase());
   } catch(e){ showMsg("Le fichier _SYSTEME/reference.json est illisible : la liste par défaut est utilisée."); }
   const sel = $("#deposant"), cur = localStorage.getItem("an.deposant") || "";
-  sel.innerHTML = `<option value="">— choisir —</option>` + Object.entries(ARPENTEURS).filter(([ss]) => !ACTIFS || ACTIFS.has(ss)).map(([ss,n]) => `<option value="${esc(n)}" ${n===cur?"selected":""}>${ss} – ${esc(n)}</option>`).join("") + `<option value="Bureau">Bureau</option>`;
+  sel.innerHTML = `<option value="">— choisir —</option>` + Object.entries(ARPENTEURS).filter(([ss]) => !ACTIFS || ACTIFS.has(ss)).sort((a, b) => a[0].localeCompare(b[0])).map(([ss,n]) => `<option value="${esc(n)}" ${n===cur?"selected":""}>${ss} – ${esc(n)}</option>`).join("") + `<option value="Bureau">Bureau</option>`;
   if (cur && !sel.value){   // nom mémorisé qui n'est plus un titulaire actif (ancienne orthographe, code réattribué) : on l'oublie
     try { localStorage.removeItem("an.deposant"); } catch {}
     showMsg(`« ${esc(cur)} » n'est plus dans la liste des arpenteurs actifs du fichier de référence. Choisissez votre nom dans « Déposé par ».`, "warn");
@@ -978,7 +981,7 @@ async function scanBoite(){
   const depot = await dir(root, [DEPOT], true);
   boite = [];
   for await (const [name, h] of depot.entries()){
-    if (name === SYS || name.startsWith(".") || name.startsWith("~")) continue;
+    if (name === SYS || name === "_REJETS" || name.startsWith(".") || name.startsWith("~")) continue;
     if (h.kind === "directory"){
       let meta = null; try { const t = await readText(h, ["_lot.json"]); if (t) meta = JSON.parse(t); } catch {}
       const fichiers = [], sousDossiers = []; for await (const [n, x] of h.entries()){ if (x.kind === "file" && n !== "_lot.json") fichiers.push(n); else if (x.kind === "directory") sousDossiers.push(n); }
@@ -1029,7 +1032,8 @@ function renderBoite(){
         </div>` : ""}
         <div class="row" style="margin-top:6px"><select data-bc="${esc(l.nom)}">${optsC(l.contrat)}</select>
           <button class="btn small go" data-rep="${esc(l.nom)}" ${l.contrat ? "" : "disabled"}>Répartir</button>
-          ${l.parse && !l.parse.ok && l.leve ? `<button class="btn small" data-bcor="${esc(l.nom)}">Corriger le nom</button>` : ""}</div>
+          ${l.parse && !l.parse.ok && l.leve ? `<button class="btn small" data-bcor="${esc(l.nom)}">Corriger le nom</button>` : ""}
+          <button class="btn small" data-brej="${esc(l.nom)}" title="Doublon, dépôt erroné : le lot va dans 01_TRAITEMENT\\_REJETS avec le motif">Rejeter le lot</button></div>
       </div>`).join("")}
     </div>`;
   }).join("");
@@ -1044,7 +1048,23 @@ function renderBoite(){
   });
   box.querySelectorAll("[data-bapp]").forEach(b => b.onclick = async () => { b.disabled = true; await corrigerDansBoite(boite.find(x => x.nom === b.dataset.bapp), box.querySelector(`[data-bcorr="${CSS.escape(b.dataset.bapp)}"]`).value); });
   box.querySelectorAll("[data-rep]").forEach(b => b.onclick = async () => { b.disabled = true; await repartir([boite.find(x => x.nom === b.dataset.rep)]); });
+  box.querySelectorAll("[data-brej]").forEach(b => b.onclick = () => rejeterLotBoite(boite.find(x => x.nom === b.dataset.brej)));
   box.querySelectorAll("[data-tout]").forEach(b => b.onclick = async () => { b.disabled = true; await repartir(boite.filter(x => x.contrat === b.dataset.tout)); });
+}
+/* Rejeter un lot de la boîte (constat 52) : déplacé dans 01_TRAITEMENT\_REJETS\<AAAAMMJJ>_<lot>, motif écrit et journalisé */
+async function rejeterLotBoite(l){
+  if (!l) return;
+  const motif = prompt(`Rejeter le lot « ${l.nom} » ?\nIl sera déplacé dans ${DEPOT}\\_REJETS (rien n'est supprimé).\n\nMotif (obligatoire) : doublon de…, dépôt erroné…`, l.leve ? "doublon" : "");
+  if (!motif?.trim()) return;
+  try {
+    const depot = await dir(root, [DEPOT]), rej = await dir(root, [DEPOT, "_REJETS"], true), cible = `${nowIso().slice(0, 10).replace(/-/g, "")}_${l.nom}`;
+    const d = await rej.getDirectoryHandle(cible, {create: true});
+    if (l.dossier) await copyDir(l.handle, d); else { const w = await (await d.getFileHandle(l.nom, {create: true})).createWritable(); await w.write(await l.handle.getFile()); await w.close(); }
+    await writeFile(d, ["_REJETE.txt"], `Lot rejeté le ${nowIso()} par ${$("#deposant").value || "?"}\r\nMotif : ${motif.trim()}\r\n`);
+    await depot.removeEntry(l.nom, {recursive: true});
+    log("#boiteLog", `Rejeté : ${l.nom} → ${DEPOT}\\_REJETS\\${cible} (${motif.trim()})`); await appendJournal("Lot rejeté", `${l.nom} – ${motif.trim()}`);
+  } catch(e){ log("#boiteLog", `Rejet impossible pour ${l.nom} : ${e.message}`); }
+  await scanBoite();
 }
 // Correction du nom par le calculateur, dans la boîte (lots déposés directement ou non corrigés au dépôt)
 async function corrigerDansBoite(l, corr){
@@ -1087,7 +1107,12 @@ async function repartir(liste){
         const nomLot = l.dossier ? l.nom : base(l.nom).toUpperCase();
         if (l.leve && rows.some(r => r.NomFichier === l.leve) && !confirm(`${l.leve} est déjà à l'index de ${nomC}.\n\nOK : l'ajouter comme reprise (nouvelle ligne).\nAnnuler : le laisser dans la boîte (retirez d'abord l'ancienne ligne si c'est un doublon).`)){ log("#boiteLog", `Laissé dans la boîte : ${l.leve} (déjà à l'index).`); continue; }
         const dest = await dir(c.dir, ["00_LEVES_A_TRAITER"], true);
-        if (await exists(dest, nomLot)){ log("#boiteLog", `Refusé : ${nomLot} existe déjà dans ${nomC}\\00_LEVES_A_TRAITER (doublon).`); continue; }
+        if (await exists(dest, nomLot)){
+          const indexe = rows.some(r => (r.Dossier || "") === `00_LEVES_A_TRAITER\\${nomLot}`);
+          if (indexe || !confirm(`${nomLot} existe déjà dans ${nomC}\\00_LEVES_A_TRAITER, SANS ligne d'index (dossier orphelin).\n\nOK : déplacer l'ancien dossier dans 01_LEVES\\02_DOUBLONS et répartir celui de la boîte.\nAnnuler : laisser les deux tels quels.`)){
+            log("#boiteLog", `Refusé : ${nomLot} existe déjà dans ${nomC}\\00_LEVES_A_TRAITER${indexe ? " et figure à l'index (doublon) : retirez la ligne ou rejetez le lot" : ""}.`); continue; }
+          const dep = await deplacerVersDoublons(c.dir, nomLot); log("#boiteLog", `Ancien dossier orphelin déplacé : 01_LEVES\\02_DOUBLONS\\${dep}`); await appendJournal("Dossier orphelin déplacé vers 02_DOUBLONS", `${nomC} – ${dep}`);
+        }
         const d = await dest.getDirectoryHandle(nomLot, {create:true});
         if (l.dossier) await copyDir(l.handle, d);
         else { const w = await (await d.getFileHandle(l.nom, {create:true})).createWritable(); await w.write(await l.handle.getFile()); await w.close(); }
@@ -1167,7 +1192,7 @@ function renderIndex(){
    <div class="tablewrap"><table><thead><tr><th>Statut</th><th>Classement</th><th>Accès</th>${cols.map(c => `<th>${c.replace(/_/g," ")}</th>`).join("")}</tr></thead><tbody>
    ${vis.map(([r,i]) => `<tr><td><button class="x-ret" data-ret="${i}" title="Retirer cette ligne de l'index (doublon, levé à reprendre). Les fichiers ne sont pas touchés.">✕</button><select data-st="${i}" class="state ${cls(r.Statut)}">${["À traiter","À vérifier","Traité"].map(s => `<option ${s===r.Statut?"selected":""}>${s}</option>`).join("")}</select></td>
      <td>${enTransit(r) ? (classable(r) ? `<button class="btn small go" data-cl="${i}">Classer</button>` : `<span class="state warn" title="Corrigez le nom du fichier avant de classer">Nom à corriger</span>`) : `<span class="state ok">Classé</span>`}</td>
-     <td>${(r.Chemin_Photos || (enTransit(r) && r.Photos)) ? `<button class="btn small" data-ph="${i}">${esc(r.Photos || "Photos")}</button> ` : ""}${r.Chemin_Brutes ? `<button class="btn small" data-cp="${i}:Chemin_Brutes" title="${esc(r.Chemin_Brutes)}">Brutes</button> ` : ""}${r.Chemin_Leve ? `<button class="btn small" data-cp="${i}:Chemin_Leve" title="${esc(r.Chemin_Leve)}">Levé</button>` : ""}</td>
+     <td>${(r.Chemin_Photos || (enTransit(r) && r.Photos)) ? `<button class="btn small" data-ph="${i}">${esc(r.Photos || "Photos")}</button> ` : ""}${r.Chemin_Brutes ? `<button class="btn small" data-cp="${i}:Chemin_Brutes" title="${esc(r.Chemin_Brutes)}">Brutes</button> ` : ""}${r.Chemin_Leve ? `<button class="btn small" data-cp="${i}:Chemin_Leve" title="${esc(r.Chemin_Leve)}">Levé</button>` : ""}${r.Version_modifiee ? ` <button class="btn small go" data-cpm="${i}" title="Copier le chemin complet du _MODIF (import Civil 3D)">_MODIF ⧉</button>` : ""}</td>
      ${cols.map(c => cellule(r, i, c)).join("")}</tr>`).join("")}
    </tbody></table></div>
    <datalist id="dlArp">${Object.values(ARPENTEURS).map(n => `<option value="${esc(n)}">`).join("")}</datalist>
@@ -1197,6 +1222,10 @@ function renderIndex(){
   });
   t.querySelectorAll("[data-ret]").forEach(b => b.onclick = () => retirerLignes([+b.dataset.ret]));
   t.querySelectorAll("[data-ph]").forEach(b => b.onclick = () => voirPhotos(idxRows[+b.dataset.ph]));
+  t.querySelectorAll("[data-cpm]").forEach(b => b.onclick = () => { const r = idxRows[+b.dataset.cpm];
+    const dos = (r.Dossier || "").startsWith("00_LEVES_A_TRAITER") ? r.Dossier : (r.Chemin_Leve ? r.Chemin_Leve.split("\\").slice(0, -1).join("\\") : r.Dossier);
+    if (!racineCourante()) return showMsg("Chemin Windows du dossier des contrats inconnu : inscrivez-le en haut (ou dans Administration › Tables de référence › Chemins), puis recommencez.", "warn");
+    copierChemin(`${dos}\\${r.Version_modifiee}`); });
   t.querySelectorAll("[data-cp]").forEach(b => b.onclick = () => { const [i,c] = b.dataset.cp.split(":"); copierChemin(idxRows[+i][c]); });
 }
 
@@ -1245,7 +1274,7 @@ async function revalider(){
   }
   if (devenus){ idxDirty = true; await saveIndex(); await appendJournal("Revalidation index", `${idxContrat.nom} – ${devenus} ligne(s) devenue(s) conforme(s)`); }
   renderIndex();
-  showMsg(devenus || toujours ? `Revalidation : ${devenus} ligne(s) devenue(s) conforme(s), ${toujours} toujours à vérifier.` : "Aucune ligne « À vérifier » dans cet index.", devenus ? "ok" : "bad");
+  showMsg(devenus || toujours ? `Revalidation : ${devenus} ligne(s) devenue(s) conforme(s), ${toujours} toujours à vérifier.` : "Aucune ligne « À vérifier » dans cet index.", devenus || !toujours ? "ok" : "warn");
   setTimeout(() => showMsg(""), 5000);
 }
 
@@ -1312,7 +1341,8 @@ async function classer(i){
     await dir(c.dir, ["00_LEVES_A_TRAITER"]).then(d => d.removeEntry(lotNom, {recursive:true}));
   } catch(e){ alert(`Le classement s'est arrêté : ${e.message}\nLe dossier d'origine est conservé dans 00_LEVES_A_TRAITER.`); return renderIndex(); }
   Object.assign(r, {
-    Statut: "Traité", Traite_par: localStorage.getItem("an.deposant") || "", Date_Traitement: nowIso(), Instrument: instr || r.Instrument,
+    Statut: r.Mis_dans_DWG === "Oui" ? "Traité" : (r.Statut === "À vérifier" ? "À vérifier" : "À traiter"), Date_Classement: nowIso(), Instrument: instr || r.Instrument,
+    Carnet: (r.Carnet || "").split(", ").filter(Boolean).map(avecPrefixe).join(", "), Rapport_terrain: (r.Rapport_terrain || "").split(", ").filter(Boolean).map(avecPrefixe).join(", "),
     Dossier: dTerr.join("\\"), Chemin_Leve: leveNom ? [...dTerr, leveNom].join("\\") : "",
     Chemin_Brutes: aBrutes ? dBrut.join("\\") : "", Chemin_Photos: nPhotos ? dPhoto.join("\\") : "", Photos: nPhotos ? `${nPhotos} photo(s)` : r.Photos
   });
@@ -1384,8 +1414,24 @@ async function voirPhotos(r){
   }
   $("#galFermer").onclick = () => { box.hidden = true; urls.forEach(u => URL.revokeObjectURL(u)); };
 }
+/* Chemin Windows du dossier choisi (constat 28) : imposé par reference.json (Administration › Chemins) si un chemin s'y termine
+   par le nom du dossier choisi; sinon saisi et mémorisé POUR CE DOSSIER (plus de chemin d'une autre session). */
+function racineCourante(){
+  if (!root) return "";
+  const imp = Object.values(REF_CHEMINS || {}).find(v => String(v).replace(/\\+$/, "").split("\\").pop().toUpperCase() === root.name.toUpperCase());
+  if (imp) return String(imp).replace(/\\+$/, "");
+  const v = localStorage.getItem("an.racine." + root.name) || "";
+  return v.replace(/\\+$/, "").split("\\").pop().toUpperCase() === root.name.toUpperCase() ? v.replace(/\\+$/, "") : "";
+}
+function majRacine(){
+  const i = $("#racine"); if (!i) return; const imp = root && Object.values(REF_CHEMINS || {}).some(v => String(v).replace(/\\+$/, "").split("\\").pop().toUpperCase() === root.name.toUpperCase());
+  i.value = racineCourante(); i.readOnly = !!imp; i.title = imp ? "Chemin imposé par reference.json (Administration › Tables de référence › Chemins)" : "";
+  i.placeholder = root ? `D:\\…\\${root.name}` : "";
+  // Chemin complet affiché quand il est connu (constat 51) : l'arpenteur voit dans quel dossier il dépose
+  if (root) $("#connPath").textContent = racineCourante() || root.name;
+}
 function copierChemin(rel){
-  const racine = (localStorage.getItem("an.racine") || "").replace(/\\+$/, "");
+  const racine = racineCourante();
   const complet = racine ? `${racine}\\${idxContrat.nom}\\${rel}` : `${idxContrat.nom}\\${rel}`;
   navigator.clipboard.writeText(complet).then(() => { showMsg(`Chemin copié : ${esc(complet)}${racine ? " — collez-le dans l'Explorateur Windows." : " — indiquez le chemin Windows du dossier choisi (en haut) pour obtenir un chemin complet."}`, "ok"); setTimeout(() => showMsg(""), 5000); });
 }
@@ -1393,6 +1439,7 @@ const enRodage = () => !!root && /99_EN[ _]RODAGE/i.test(root.name);
 async function retirerLignes(ids, raisonDefaut = ""){
   const raison = prompt(ids.length > 1 ? `Retirer ${ids.length} ligne(s) de l'index ? Raison :` : `Retirer « ${idxRows[ids[0]].NomFichier} » de l'index ?\nLes fichiers ne sont pas touchés; la ligne est gardée dans INDEX_LEVES_RETIRES.csv.\n\nRaison (doublon, levé à reprendre…) :`, raisonDefaut);
   if (raison === null) return;
+  if (!raison.trim()) return showMsg("Retrait annulé : la raison est obligatoire (elle est gardée dans INDEX_LEVES_RETIRES.csv).", "warn");
   const qui = $("#deposant").value || "";
   const parties = ids.sort((a, b) => b - a).map(i => idxRows.splice(i, 1)[0]).reverse();
   const cols = [...IDX_COLS, "Retire_par", "Retire_le", "Raison_retrait"];
@@ -1403,8 +1450,21 @@ async function retirerLignes(ids, raisonDefaut = ""){
   } catch(e){ idxRows.push(...parties); renderIndex(); return showMsg(`Retrait annulé : l'historique n'a pas pu être écrit (${esc(e.message)}).`); }
   idxDirty = true; await saveIndex();
   await appendJournal("Ligne retirée de l'index", `${idxContrat.nom} – ${parties.map(r => r.NomFichier).join(", ")} – ${raison.trim()}`);
-  const enTransit = parties.filter(r => (r.Dossier || "").startsWith("00_LEVES_A_TRAITER"));
-  showMsg(`${parties.length} ligne(s) retirée(s).${enTransit.length ? ` Le dossier ${enTransit.map(r => esc(r.Dossier)).join(", ")} est toujours dans le contrat : supprimez-le ou renommez-le avant de redéposer le même levé.` : ""}`, "ok");
+  const enTransit = parties.filter(r => (r.Dossier || "").startsWith("00_LEVES_A_TRAITER") && !idxRows.some(x => x.Dossier === r.Dossier));
+  let deplaces = [];
+  if (enTransit.length && confirm(`Le(s) dossier(s) ${enTransit.map(r => r.Dossier).join(", ")} n'ont plus de ligne d'index.\n\nOK : les déplacer dans 01_LEVES\\02_DOUBLONS (trace conservée, on pourra redéposer le même levé).\nAnnuler : les laisser dans 00_LEVES_A_TRAITER (« Réindexer » permettra de les réinscrire).`)){
+    for (const r of enTransit){ try { deplaces.push(await deplacerVersDoublons(idxContrat.dir, r.Dossier.split("\\").pop())); } catch(e){ showMsg(`Déplacement impossible pour ${esc(r.Dossier)} : ${esc(e.message)}`); } }
+    if (deplaces.length) await appendJournal("Dossier déplacé vers 02_DOUBLONS", `${idxContrat.nom} – ${deplaces.join(", ")}`);
+  }
+  showMsg(`${parties.length} ligne(s) retirée(s).${deplaces.length ? ` Dossier(s) déplacé(s) dans 01_LEVES\\02_DOUBLONS : ${deplaces.map(esc).join(", ")}.` : enTransit.length ? ` Le dossier ${enTransit.map(r => esc(r.Dossier)).join(", ")} reste dans 00_LEVES_A_TRAITER sans ligne d'index : « Réindexer un dossier » pour le réinscrire.` : ""}`, "ok");
+}
+/* Déplacer un lot de 00_LEVES_A_TRAITER vers 01_LEVES\02_DOUBLONS (copie puis retrait; nom daté si déjà présent) */
+async function deplacerVersDoublons(cdir, nom){
+  const src = await dir(cdir, ["00_LEVES_A_TRAITER", nom]), dd = await dir(cdir, ["01_LEVES", "02_DOUBLONS"], true);
+  let cible = nom; if (await exists(dd, cible)) cible = `${nom}_${nowIso().replace(/\D/g, "").slice(0, 14)}`;
+  await copyDir(src, await dd.getDirectoryHandle(cible, {create: true}));
+  await (await dir(cdir, ["00_LEVES_A_TRAITER"])).removeEntry(nom, {recursive: true});
+  return cible;
 }
 async function viderIndex(){
   if (!enRodage()) return alert("« Vider l'index » n'est permis qu'en rodage (dossier 99_EN RODAGE).");
@@ -1413,9 +1473,15 @@ async function viderIndex(){
   await retirerLignes(idxRows.map((_, i) => i), "Rodage : index vidé");
 }
 async function saveIndex(){
+  // Statut de traitement (constats 53, 60) : « Traité » quand le levé est mis dans le DWG, à la question du calculateur
+  const candidats = idxRows.filter(r => r.Statut === "À traiter" && !r._demande && (r.Mis_dans_DWG === "Oui" || r.Verifie === "Oui" || r.Traite_par));
+  if (candidats.length){
+    const ok = confirm(`${candidats.length} levé(s) ont « Traité par », « Mis dans DWG » ou « Vérifié » rempli mais sont encore « À traiter » :\n${candidats.slice(0, 8).map(r => "• " + r.NomFichier).join("\n")}${candidats.length > 8 ? "\n…" : ""}\n\nOK : les passer à « Traité ».\nAnnuler : ils demeurent « À traiter » (vous pourrez changer le statut sur la ligne).`);
+    for (const r of candidats){ if (ok){ r.Statut = "Traité"; if (!r.Date_Traitement) r.Date_Traitement = nowIso(); if (!r.Traite_par) r.Traite_par = localStorage.getItem("an.deposant") || ""; } else Object.defineProperty(r, "_demande", {value: true, enumerable: false}); }
+  }
   try { await writeFile(idxContrat.dir, INDEX_PATH, csvBuild(idxRows)); idxDirty = false; $("#btnIdxSave").disabled = true; renderIndex(); showMsg("Index enregistré.", "ok"); setTimeout(() => showMsg(""), 2500);
     await appendJournal("Index modifié", idxContrat.nom); }
-  catch(e){ showMsg(`L'index n'a pas pu être enregistré. Fermez INDEX_LEVES.csv dans Excel, puis réessayez. (${esc(e.message)})`); }
+  catch(e){ console.warn("Enregistrement de l'index", e); showMsg(`L'index n'a pas pu être enregistré. Fermez INDEX_LEVES.csv dans Excel, puis réessayez. Rien n'est perdu.`); }
 }
 
 /* ===== Bilan (lecture seule) ===== */
@@ -1488,8 +1554,10 @@ $("#btnAjSect").onclick = () => ajouterLigne();
 $("#btnColler").onclick = () => { $("#aCollerBox").hidden = !$("#aCollerBox").hidden; if (!$("#aCollerBox").hidden) $("#aColler").focus(); };
 $("#btnImporter").onclick = () => { const n = importerListe($("#aColler").value); $("#aColler").value = ""; $("#aCollerBox").hidden = true; log("#contratLog", `${n} secteur(s) ajouté(s) à la liste. Vérifiez-les, puis cliquez sur Activer le contrat.`); };
 $("#btnBilanCopier").onclick = copierBilan;
-$("#racine").value = localStorage.getItem("an.racine") || "";
-$("#racine").onchange = e => localStorage.setItem("an.racine", e.target.value.trim());
+$("#racine").onchange = e => { const v = e.target.value.trim().replace(/^"|"$/g, "").replace(/\\+$/, "");
+  if (!root) return; if (v && v.split("\\").pop().toUpperCase() !== root.name.toUpperCase()){ showMsg(`Ce chemin ne se termine pas par le dossier choisi (« ${esc(root.name)} ») : il n'est pas retenu.`, "warn"); e.target.value = racineCourante(); return; }
+  localStorage.setItem("an.racine." + root.name, v); };
+try { localStorage.removeItem("an.racine"); } catch {}
 $("#btnRefresh").onclick = scanBoite;
 $("#btnSeen").onclick = () => { localStorage.setItem("an.vu", nowIso()); renderBoite(); };
 $("#btnDeposer").onclick = deposer;
