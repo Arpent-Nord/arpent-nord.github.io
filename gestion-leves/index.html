@@ -314,7 +314,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.26 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.27 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -1193,7 +1193,7 @@ function renderIndex(){
   $("#idxTable").innerHTML = `<p class="small muted">${vis.length} ligne(s) sur ${idxRows.length} · ${idxRows.filter(r => r.Statut === "À traiter").length} à traiter</p>
    <div class="tablewrap"><table><thead><tr><th>Statut</th><th>Classement</th><th>Accès</th>${cols.map(c => `<th>${c.replace(/_/g," ")}</th>`).join("")}</tr></thead><tbody>
    ${vis.map(([r,i]) => `<tr><td><button class="x-ret" data-ret="${i}" title="Retirer cette ligne de l'index (doublon, levé à reprendre). Les fichiers ne sont pas touchés.">✕</button><select data-st="${i}" class="state ${cls(r.Statut)}">${["À traiter","À vérifier","Traité"].map(s => `<option ${s===r.Statut?"selected":""}>${s}</option>`).join("")}</select></td>
-     <td>${enTransit(r) ? (classable(r) ? `<button class="btn small go" data-cl="${i}">Classer</button>` : `<span class="state warn" title="Corrigez le nom du fichier avant de classer">Nom à corriger</span>`) : `<span class="state ok">Classé</span>`}</td>
+     <td>${enTransit(r) ? `<span class="state warn" title="Fichiers encore dans 00_LEVES_A_TRAITER : pas encore rangés selon la norme">Non classé</span><br>` + (classable(r) ? `<button class="btn small go" data-cl="${i}" style="margin-top:4px">Classer maintenant ›</button>` : `<span class="state warn" title="Corrigez le nom du fichier avant de classer">Nom à corriger</span>`) : `<span class="state ok" title="Fichiers rangés selon NDA-001 (00_TERRAINS, photos, données brutes)">✓ Classé</span>`}</td>
      <td>${(r.Chemin_Photos || (enTransit(r) && r.Photos)) ? `<button class="btn small" data-ph="${i}">${esc(r.Photos || "Photos")}</button> ` : ""}${r.Chemin_Brutes ? `<button class="btn small" data-cp="${i}:Chemin_Brutes" title="${esc(r.Chemin_Brutes)}">Brutes</button> ` : ""}${r.Chemin_Leve ? `<button class="btn small" data-cp="${i}:Chemin_Leve" title="${esc(r.Chemin_Leve)}">Levé</button>` : ""}${r.Version_modifiee ? ` <button class="btn small go" data-cpm="${i}" title="Copier le chemin complet du _MODIF (import Civil 3D)">_MODIF ⧉</button>` : ""}</td>
      ${cols.map(c => cellule(r, i, c)).join("")}</tr>`).join("")}
    </tbody></table></div>
@@ -1439,9 +1439,9 @@ function copierChemin(rel){
 }
 const enRodage = () => !!root && /99_EN[ _]RODAGE/i.test(root.name);
 async function retirerLignes(ids, raisonDefaut = ""){
-  const raison = prompt(ids.length > 1 ? `Retirer ${ids.length} ligne(s) de l'index ? Raison :` : `Retirer « ${idxRows[ids[0]].NomFichier} » de l'index ?\nLes fichiers ne sont pas touchés; la ligne est gardée dans INDEX_LEVES_RETIRES.csv.\n\nRaison (doublon, levé à reprendre…) :`, raisonDefaut);
-  if (raison === null) return;
-  if (!raison.trim()) return showMsg("Retrait annulé : la raison est obligatoire (elle est gardée dans INDEX_LEVES_RETIRES.csv).", "warn");
+  const q0 = ids.length > 1 ? `Retirer ${ids.length} ligne(s) de l'index ?` : `Retirer « ${idxRows[ids[0]].NomFichier} » de l'index ?\nLes fichiers ne sont pas touchés; la ligne est gardée dans INDEX_LEVES_RETIRES.csv.`;
+  let raison = raisonDefaut, oblig = "";
+  do { raison = prompt(`${oblig}${q0}\n\nRaison (OBLIGATOIRE : doublon, levé à reprendre…) :`, raison || ""); if (raison === null) return; oblig = "⚠ La raison est obligatoire pour retirer une ligne.\n\n"; } while (!raison.trim());
   const qui = $("#deposant").value || "";
   const parties = ids.sort((a, b) => b - a).map(i => idxRows.splice(i, 1)[0]).reverse();
   const cols = [...IDX_COLS, "Retire_par", "Retire_le", "Raison_retrait"];
