@@ -246,6 +246,7 @@ ul.chgs li{margin:2px 0}
       <div class="field"><label for="fFmt">Format</label><select id="fFmt"></select></div>
       <div class="field"><label for="fChg">Changement</label><select id="fChg"></select></div>
       <div class="field" style="flex:1;min-width:180px"><label for="fTexte">Recherche</label><input id="fTexte" type="search" placeholder="nom, révision, dossier…"></div>
+      <label class="small" style="display:flex;gap:6px;align-items:center;font-weight:600;align-self:flex-end;padding-bottom:8px" title="Courriels classés au registre : bureau seulement, jamais dans la liste des arpenteurs"><input type="checkbox" id="fCourriels"> Courriels (bureau)</label>
     </div>
     <p class="small muted" style="margin:8px 0 0">Documents <b>en vigueur</b> (VV), le plus récent en premier. Plans, DMT, devis, rapports et correspondance : registre des documents reçus. Implantation et stations : dossiers <code>02_IMPLANTATION\02_FICHIERS</code> et <code>01_STATIONS</code> (gérés par M-006, consultés ici).</p>
   </div>
@@ -382,6 +383,7 @@ function csvLire(text){
 const E = {cle: "", rodage: false, h: null, chemin: "", sp: "", ref: null};   // entité choisie
 let C = null;           // contrat : {nom, num, h}
 let DOCS = [];          // documents en vigueur (calculés maintenant)
+let COURR = [];         // courriels classés : bureau seulement, hors liste des arpenteurs (décision 2026-12-01)
 let ALERTES = [];       // fichiers inscrits au registre mais introuvables, dossiers absents
 let PUB = null;         // dernière liste publiée (fichier .json)
 let ATTENTE = [];       // changements pas encore publiés dans la liste
@@ -473,7 +475,7 @@ const cleNom = nom => sansAccent(base(nom)).toUpperCase().replace(/[ _.\-]*(REVI
 function fmtDate(ms){ const d = new Date(ms); return `${isoJour(d)} ${p2(d.getHours())}:${p2(d.getMinutes())}`; }
 
 async function construire(){
-  const docs = [], alertes = [];
+  const docs = [], alertes = [], courr = [];
   let reg = [];
   try { const t = await lireTexte(C.h, REGISTRE); if (t) reg = csvLire(t); }
   catch(e){ alertes.push(`Registre illisible (${REGISTRE.join("\\")}) : ${e.message}`); }
@@ -486,7 +488,7 @@ async function construire(){
     const parts = String(r.Destination || "").split("\\").filter(Boolean); if (!parts.length) continue;
     let f; try { f = await (await fichierH(C.h, parts)).getFile(); }
     catch { alertes.push(`${r.No} « ${parts.at(-1)} » : inscrit au registre mais introuvable (${parts.join("\\")}).`); continue; }
-    docs.push({src: "R", no: r.No, cat, disc: DISC[r.Discipline] || "", fmt: formatDe(parts.at(-1)), nom: parts.at(-1), rev: r.Revision || "",
+    (r.Type === "Courriel" ? courr : docs).push({src: "R", no: r.No, cat, disc: DISC[r.Discipline] || "", fmt: formatDe(parts.at(-1)), nom: parts.at(-1), rev: r.Revision || "",
       date: String(r.Date_Reception || r.Date_Classement || "").slice(0, 16) || fmtDate(f.lastModified), dc: String(r.Date_Classement || "").slice(0, 16), remplace: r.Remplace || "", m: f.lastModified, t: f.size,
       chemin: parts.join("\\"), cle: `R|${parts.slice(0, -1).join("\\")}|${r.Cle || cleNom(parts.at(-1))}`});
   }
@@ -501,7 +503,8 @@ async function construire(){
   const vus = new Set(), uniques = docs.filter(d => !vus.has(d.chemin.toUpperCase()) && vus.add(d.chemin.toUpperCase()));
   uniques.sort((a, b) => b.date.localeCompare(a.date) || a.nom.localeCompare(b.nom, "fr"));
   const plusAncien = nonClasses.map(r => r.Date_Reception).filter(Boolean).sort()[0] || "";
-  return {docs: uniques, alertes, nonClasses: nonClasses.length, plusAncien};
+  courr.sort((a, b) => b.date.localeCompare(a.date));
+  return {docs: uniques, alertes, nonClasses: nonClasses.length, plusAncien, courriels: courr};
 }
 
 /* --- Comparaison avec la dernière liste publiée : NOUVEAU, REMPLACE, REPROMU, RETIRÉ --- */
@@ -538,7 +541,7 @@ function repereDe(doc, liste){   // dernier changement visible pour ce document
 async function charger(){
   msg(""); q("#docTable").innerHTML = `<tr><td class="empty">Lecture du registre et des dossiers…</td></tr>`;
   try {
-    const r = await construire(); DOCS = r.docs; ALERTES = r.alertes; NONCL = {n: r.nonClasses || 0, depuis: r.plusAncien || ""};
+    const r = await construire(); DOCS = r.docs; COURR = r.courriels || []; ALERTES = r.alertes; NONCL = {n: r.nonClasses || 0, depuis: r.plusAncien || ""};
     const t = await lireTexte(C.h, ETAT(C.num)); PUB = t ? JSON.parse(t) : null;
     ATTENTE = comparer(PUB, DOCS, maint().slice(0, 16));
   } catch(e){ msg(`Lecture impossible : ${e_(e.message)}`, "bad", true); }
@@ -565,7 +568,7 @@ function rendre(){
   if (!C){ tb.innerHTML = `<tr><td class="empty">Choisissez l'entité et le contrat.</td></tr>`; q("#docPied").textContent = ""; q("#docAttente").innerHTML = ""; q("#docAlertes").innerHTML = ""; q("#cntChg").textContent = ""; return; }
   const chg = tousChangements();
   const fc = q("#fCat").value, fd = q("#fDisc").value, ff = q("#fFmt").value, fg = q("#fChg").value, tx = sansAccent(q("#fTexte").value).toLowerCase();
-  const avec = DOCS.map(d => ({d, c: repereDe(d, chg)}));
+  const avec = [...DOCS, ...(q("#fCourriels")?.checked ? COURR : [])].map(d => ({d, c: repereDe(d, chg)}));
   q("#cntChg").textContent = avec.filter(x => x.c).length || "";
   const rows = avec.filter(({d, c}) => (!fc || d.cat === fc) && (!fd || d.disc === fd) && (!ff || d.fmt === ff)
     && (!fg || (fg === "*" ? !!c : c?.type === fg)) && (!tx || sansAccent([d.nom, d.rev, d.chemin, d.cat, d.disc, d.no].join(" ")).toLowerCase().includes(tx)));
@@ -766,6 +769,7 @@ function ficheQr(){
 /* ===== Démarrage ===== */
 function onglet(t){ document.querySelectorAll(".subnav [data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === t)); document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== t); lsSet("m005.onglet", t); }
 function init(){
+  q("#fCourriels")?.addEventListener("change", () => rendre());
   q("#ver").textContent = `${VERSION} (${VDATE})`;
   if (!("showDirectoryPicker" in window)){ q("#telephone").hidden = false; q("#bureau").hidden = true; return; }
   q("#docUser").value = lsGet("m003.user"); q("#docUser").onchange = e => lsSet("m003.user", e.target.value.trim());
