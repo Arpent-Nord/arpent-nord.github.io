@@ -68,7 +68,11 @@ ul.err{margin:4px 0 0;padding-left:18px;color:var(--warn);font-size:.88rem}
 .group{margin-bottom:18px}
 .group-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:2px solid var(--line)}
 .group-head .tot{color:var(--muted);font-size:.92rem}
-.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.tablewrap{overflow:auto;max-height:72vh;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.tablewrap thead th{position:sticky;top:0;z-index:2;background:var(--panel)}
+#recTable tr.recent td{background:rgba(46,160,67,.10)}
+.msg .fermer{float:right;border:none;background:none;font-size:1.1rem;cursor:pointer;color:inherit;opacity:.6}
+.rec-groupe{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:10px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:.88rem}
 th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;vertical-align:top}
 th{font:600 .85rem/1.2 var(--f-body);color:var(--muted);background:var(--bg);position:sticky;top:0}
@@ -271,15 +275,16 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
     <div class="field"><label for="brDem">Fichiers pouvant contenir GNSS et conventionnel (l'arpenteur choisit la méthode dominante)</label><input id="brDem" style="width:100%"></div>
     <div class="field" style="margin-top:8px"><label for="brGnss">Fichiers GNSS seulement (classés automatiquement en GNSS)</label><input id="brGnss" style="width:100%"></div>
     <p class="small muted">Séparez les extensions par des virgules, ex. <code>.dc, .job</code>. Les fichiers .X01 à .X99 (DBX Leica) sont toujours traités comme « méthode à préciser ».</p>
-    <div class="row" style="margin-top:8px"><button class="btn go" id="btnTables" disabled>Enregistrer dans reference.json</button></div>
-    <div class="log" id="tablesLog"></div>
   </div>
   <div class="panel">
     <h2>Adresses SharePoint de 01_CONTRATS</h2>
     <p class="small muted" style="margin-top:0">Adresse web du dossier 01_CONTRATS de chaque entité, ouverte dans le navigateur. Les modules s'en servent pour construire les liens vers les dossiers des contrats (ex. avis de validation d'implantation). Le préfixe du contrat (AN ou MA) détermine l'adresse utilisée.</p>
     <div class="field"><label for="spAN">Arpent-Nord (contrats AN-…)</label><input id="spAN" style="width:100%" placeholder="https://arpentnord.sharepoint.com/sites/…/01_CONTRATS"></div>
     <div class="field" style="margin-top:8px"><label for="spMA">MECATECH (contrats MA-…)</label><input id="spMA" style="width:100%" placeholder="https://mecatecharp.sharepoint.com/sites/…/01_CONTRATS"></div>
-    <p class="small muted">Enregistré avec les tables ci-dessus (bouton « Enregistrer dans reference.json »).</p>
+    <p class="small muted" style="margin-bottom:0"><b>Rodage</b> : adresse du dossier <b>PARENT</b> de 99_EN RODAGE (les outils ajoutent eux-mêmes « 99_EN RODAGE »). Ex. <code>https://mecatecharp.sharepoint.com/sites/sp_arpenteurs/Documents partages/General</code>. Une adresse qui se termine par 99_EN RODAGE est corrigée à l'enregistrement.</p>
+    <div class="field" style="margin-top:8px"><label for="spANR">ARPENT-NORD – rodage (AN_RODAGE)</label><input id="spANR" style="width:100%" placeholder="https://arpentnord.sharepoint.com/sites/…/General/01_CONTRATS"></div>
+    <div class="field" style="margin-top:8px"><label for="spMAR">MECATECH – rodage (MA_RODAGE)</label><input id="spMAR" style="width:100%" placeholder="https://mecatecharp.sharepoint.com/sites/…/General"></div>
+    <p class="small muted">Collez l'adresse directe du dossier. Une adresse d'affichage (…/Forms/AllItems.aspx?id=…) est convertie automatiquement.</p>
   </div>
   <div class="panel">
     <h2>Chemins des dossiers de contrats</h2>
@@ -288,7 +293,17 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
     <div class="field" style="margin-top:8px"><label for="chMA">MECATECH – contrats actifs</label><input id="chMA" style="width:100%" placeholder="D:\…\01_CONTRATS\01_ACTIFS"></div>
     <div class="field" style="margin-top:8px"><label for="chANR">ARPENT-NORD – rodage</label><input id="chANR" style="width:100%" placeholder="D:\…\99_EN RODAGE"></div>
     <div class="field" style="margin-top:8px"><label for="chMAR">MECATECH – rodage</label><input id="chMAR" style="width:100%" placeholder="D:\…\99_EN RODAGE"></div>
-    <p class="small muted">Enregistré avec les tables ci-dessus (bouton « Enregistrer dans reference.json »).</p>
+  </div>
+  <div class="panel">
+    <h2>Responsables des registres</h2>
+    <p class="small muted" style="margin-top:0">Une ligne par contrat : <code>NUMÉRO = Prénom Nom</code> (ex. <code>AN-26-005 = René Langevin</code>). Affiché par la Documentation du contrat (M-005), qui demande confirmation si une autre personne met la liste à jour.</p>
+    <textarea id="respReg" rows="4" style="width:100%;font:inherit" placeholder="AN-26-005 = René Langevin"></textarea>
+  </div>
+  <div class="panel">
+    <h2>Enregistrer</h2>
+    <p class="small muted" style="margin-top:0">Enregistre <b>toute la page</b> (natures, extensions, adresses SharePoint, chemins, responsables). La confirmation montre ce qui sera écrit. L'ancienne version de reference.json est archivée dans <code>_SYSTEME\archives</code>.</p>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn go" id="btnTables" disabled>Enregistrer dans reference.json</button><label class="btn" style="cursor:pointer">Copier depuis un autre reference.json…<input type="file" id="fRefCopie" accept=".json" hidden></label><button class="btn" id="btnNatDefaut">Table NAT V03 par défaut</button></div>
+    <div class="log" id="tablesLog"></div>
   </div>
 </section>
 
@@ -326,12 +341,13 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
       <h3>1. Fichiers reçus</h3>
       <div class="drop" id="recDrop" tabindex="0" role="button" aria-label="Ajouter des fichiers reçus" style="margin-top:8px">
         <b>Glissez ici le courriel et les fichiers ou dossiers reçus</b>
-        <span class="muted small">Courriel .eml (pièces jointes extraites) ou .msg · PDF, DWG, DXF, zip, photos · ou cliquez pour choisir des fichiers</span>
+        <span class="muted small">Courriel .eml ou .msg Outlook (pièces jointes extraites) · PDF, DWG, DXF, zip, photos · ou cliquez pour choisir des fichiers</span>
       </div>
       <input type="file" id="recFiles" multiple hidden>
       <div class="row" style="margin-top:8px;align-items:center">
         <button type="button" class="btn small" id="recAjDossier">Ajouter un dossier…</button>
-        <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="recSignature" checked> Ignorer les images intégrées aux courriels (logos de signature)</label>
+        <button type="button" class="btn small" id="recVider">Vider la liste</button>
+        <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="recSignature" checked> Ignorer les petites images intégrées aux courriels (logos de signature, moins de 30 ko)</label>
       </div>
       <div id="recPending"></div>
     </div>
@@ -352,7 +368,6 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
       </fieldset>
       <div class="row" style="margin-top:12px">
         <button type="button" class="btn go" id="recDeposer" disabled>Enregistrer la réception</button>
-        <button type="button" class="btn" id="recVider">Vider la liste</button>
       </div>
       <div class="progres" id="recProgres" hidden><div class="progres-l1"><span class="roue"></span><span id="recProgresTxt"></span></div><progress id="recProgresBar" max="1" value="0"></progress></div>
       <div class="log" id="recLog"></div>
@@ -368,6 +383,13 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
         <div class="field"><label for="recFDisc">Discipline</label><select id="recFDisc"><option value="">Toutes</option></select></div>
         <div class="field" style="flex:1;min-width:160px"><label for="recFTexte">Rechercher</label><input id="recFTexte" type="search" placeholder="fichier, émetteur, objet, identifiant…"></div>
         <label class="small" style="display:flex;gap:6px;align-items:center;font-weight:600;padding-bottom:8px"><input type="checkbox" id="recFVigueur"> Plans en vigueur seulement</label>
+        <div class="field"><label for="recTri">Trier par</label><select id="recTri"><option value="date">Date de réception</option><option value="no">No (derniers ajouts en premier)</option></select></div>
+      </div>
+      <div class="rec-groupe">
+        <span class="small" style="font-weight:600;align-self:center">Appliquer aux documents cochés :</span>
+        <div class="field"><label for="recGType">Type</label><select id="recGType"><option value="">(inchangé)</option></select></div>
+        <div class="field"><label for="recGDisc">Discipline</label><select id="recGDisc"><option value="">(inchangée)</option></select></div>
+        <button type="button" class="btn small" id="recGAppliquer">Appliquer</button>
       </div>
       <details class="legende" style="margin-top:12px"><summary class="small"><b>Lire le registre</b></summary>
         <dl class="small" style="margin-top:8px">
@@ -385,6 +407,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
         <button type="button" class="btn small" id="recReindexer" title="Rajoute au registre les documents inscrits dans les manifestes des lots mais absents du registre">Réindexer depuis les lots</button>
         <button type="button" class="btn small" id="recCopierRegistre">Copier le chemin du registre</button>
         <button type="button" class="btn small" id="recRecharger">Recharger</button>
+        <button type="button" class="btn small" id="recViderSel">Décocher tout</button>
       </div>
       <div class="tablewrap" style="margin-top:10px"><table id="recTable"></table></div>
       <p class="small muted" id="recRegPied"></p>
@@ -401,7 +424,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
   </div>
 </section>
 
-<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.9 (2026-11-11) · Réception des documents M-003 v0.1.</footer>
+<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.10 (2026-12-01) · Réception des documents M-003 v0.2.</footer>
 </main>
 
 <script>
@@ -412,6 +435,8 @@ document.getElementById('mtLogo').src=MT_LOGO;
 
 "use strict";
 const DEPOT = "01_TRAITEMENT", SYS = "_SYSTEME", REF = "reference.json";
+/* Table NAT officielle NDA-001 V03 (49 natures), proposée par défaut pour un nouveau dossier (constat 34) */
+const NAT_V03 = [{"code": "ANC", "description": "Ancrage"}, {"code": "ARM", "description": "Armature"}, {"code": "BAT", "description": "Bathymétrie"}, {"code": "BET", "description": "Béton"}, {"code": "BLL", "description": "Ballast"}, {"code": "BOR", "description": "Bordure"}, {"code": "COF", "description": "Coffrage"}, {"code": "CUL", "description": "Culée"}, {"code": "DEC", "description": "Décapage"}, {"code": "DIV", "description": "Divers"}, {"code": "DRA", "description": "Drainage"}, {"code": "EMP", "description": "Empierrement"}, {"code": "ENV", "description": "Environnement"}, {"code": "EXC", "description": "Déblai, terrain excavé"}, {"code": "FOR", "description": "Forage"}, {"code": "FOS", "description": "Fossé"}, {"code": "GAZ", "description": "Conduites de gaz"}, {"code": "GEO", "description": "Géogrille"}, {"code": "GLI", "description": "Glissière"}, {"code": "GRF", "description": "Granulaire de fondation (MG20)"}, {"code": "GRS", "description": "Granulaire de sous-fondation (MG112)"}, {"code": "INF", "description": "Infra"}, {"code": "INI", "description": "Terrain initial"}, {"code": "JPV", "description": "Juste pour voir"}, {"code": "MEM", "description": "Membrane géotextile"}, {"code": "MON", "description": "Monitoring de structure"}, {"code": "MUR", "description": "Mur de soutènement"}, {"code": "PAL", "description": "Palplanche"}, {"code": "PAV", "description": "Pavage"}, {"code": "PIE", "description": "Pieux / caissons"}, {"code": "PIL", "description": "Pile de réserve"}, {"code": "PLU", "description": "Égout pluvial"}, {"code": "PON", "description": "Pont et ponceau"}, {"code": "POU", "description": "Poutre"}, {"code": "REM", "description": "Remblai"}, {"code": "ROB", "description": "Boulon d'ancrage"}, {"code": "ROC", "description": "Roc (naturel en place, initial après décapage, ou excavé)"}, {"code": "SAN", "description": "Égout sanitaire"}, {"code": "SCI", "description": "Sciage"}, {"code": "SIG", "description": "Signalisation routière"}, {"code": "SON", "description": "Sondage"}, {"code": "SST", "description": "Santé et sécurité"}, {"code": "STA", "description": "Réseau de stations"}, {"code": "SUE", "description": "Surexcavation"}, {"code": "TAB", "description": "Tablier"}, {"code": "TNN", "description": "Terrain naturel"}, {"code": "TRA", "description": "Transition"}, {"code": "TRO", "description": "Trottoir"}, {"code": "UTI", "description": "Utilités publiques"}];
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad = n => String(n).padStart(2, "0");
@@ -447,12 +472,26 @@ async function ecrireRef(obj){
 async function useRoot(h){
   root = h; $("#connDot").classList.add("on"); $("#connPath").textContent = h.name; $("#btnReconnect").hidden = true;
   try { await root.getDirectoryHandle(DEPOT); } catch {
-    $("#connHint").innerHTML = `<span style="color:var(--bad)">Le dossier « ${esc(h.name)} » ne contient pas ${DEPOT}. Choisissez le dossier des contrats (01_ACTIFS ou 99_EN RODAGE).</span>`; return;
+    $("#connHint").innerHTML = `<span style="color:var(--bad)">Le dossier « ${esc(h.name)} » ne contient pas ${DEPOT}.</span> Si c'est bien le dossier des contrats (01_ACTIFS ou 99_EN RODAGE) d'une entité, initialisez-le : l'outil crée ${DEPOT}\\${SYS} et un reference.json avec la table NAT V03. <button class="btn go small" id="btnInit">Initialiser ce dossier</button>`;
+    $("#btnInit").onclick = () => initialiser(h); return;
   }
   ref = await lireRef();
-  $("#connHint").innerHTML = ref ? `Fichier de référence chargé : ${ref.arpenteurs?.length ?? 0} attribution(s) de codes, ${ref.nat?.length ?? 0} natures. Version ${esc(ref.version || "?")}.` : `<span style="color:var(--warn)">Aucun reference.json trouvé dans ${DEPOT}\\${SYS} : il sera créé.</span>`;
+  majHint();
   $("#btnTables").disabled = false; chargerTables(); if (monday.length) analyser(); majCreation();
   window.M003?.refCharge?.();
+}
+/* Initialiser un nouveau dossier de contrats (constat 23) : sans création manuelle */
+async function initialiser(h){
+  if (!confirm(`Initialiser « ${h.name} » comme dossier des contrats ?\n\nCréé : ${DEPOT}\\${SYS}\\${REF} (table NAT V03, extensions par défaut, aucun arpenteur).\nImportez ensuite les codes (onglet Codes arpenteurs) et inscrivez les adresses et chemins (Tables de référence).`)) return;
+  try {
+    root = h;
+    const n = {version: auj(), _note: `Créé par l'Administration le ${horo()} (Initialiser ce dossier).`, arpenteurs: [], nat: NAT_V03.map(x => ({...x})),
+      brutes: {demander: [".dc",".job",".jxl",".xcf",".dbx",".mjf",".tsj",".rw5"], gnss: [".t01",".t02",".t04",".obs",".nav",".rnx",".ubx",".gnss",".tps",".jps",".sbf",".m00",".crx",".26o",".25o",".24o"]}, sharepoint: {}, chemins: {}};
+    await ecrireRef(n); await useRoot(h); showMsg(`Dossier « ${esc(h.name)} » initialisé : ${DEPOT}\\${SYS}\\${REF} créé avec ${n.nat.length} natures. Complétez les Tables de référence.`, "ok");
+  } catch(e){ showMsg("Échec de l'initialisation : " + esc(e.message)); }
+}
+function majHint(){
+  $("#connHint").innerHTML = ref ? `Fichier de référence chargé : ${ref.arpenteurs?.length ?? 0} attribution(s) de codes, ${ref.nat?.length ?? 0} natures. Version ${esc(ref.version || "?")}.` : `<span style="color:var(--warn)">Aucun reference.json trouvé dans ${DEPOT}\\${SYS} : il sera créé.</span>`;
 }
 async function pick(){ try { const h = await showDirectoryPicker({id:"an-actifs", mode:"readwrite"}); await idb.set("root", h); await useRoot(h); } catch(e){ if (e.name !== "AbortError") showMsg(esc(e.message)); } }
 async function restaurer(){
@@ -604,6 +643,9 @@ function ligneNat(code = "", desc = ""){
 }
 function chargerTables(){
   $("#natRows").innerHTML = ""; (ref?.nat || []).forEach(n => ligneNat(n.code, n.description));
+  if (!(ref?.nat || []).length){ NAT_V03.forEach(n => ligneNat(n.code, n.description)); log("#tablesLog", `reference.json sans table NAT : la table V03 (${NAT_V03.length} natures) est proposée. Vérifiez puis enregistrez.`); }
+  $("#spANR").value = ref?.sharepoint?.AN_RODAGE || ""; $("#spMAR").value = ref?.sharepoint?.MA_RODAGE || "";
+  $("#respReg").value = Object.entries(ref?.responsables_registres || {}).map(([k, v]) => `${k} = ${v}`).join("\n");
   $("#brDem").value = (ref?.brutes?.demander || [".dc",".job",".jxl",".xcf",".dbx",".mjf",".tsj",".rw5"]).join(", ");
   $("#spAN").value = ref?.sharepoint?.AN || ""; $("#spMA").value = ref?.sharepoint?.MA || "";
   $("#chAN").value = ref?.chemins?.AN || ""; $("#chMA").value = ref?.chemins?.MA || ""; $("#chANR").value = ref?.chemins?.AN_RODAGE || ""; $("#chMAR").value = ref?.chemins?.MA_RODAGE || "";
@@ -612,16 +654,35 @@ function chargerTables(){
 async function enregistrerTables(){
   const nat = [], err = [];
   for (const r of $("#natRows").children){ const c = r.querySelector(".c").value, d = r.querySelector(".d").value.trim(); if (!c && !d) continue; if (!/^[A-Z]{3}$/.test(c)) err.push(`« ${c} » doit compter 3 lettres`); else if (nat.some(n => n.code === c)) err.push(`« ${c} » en double`); else nat.push({code:c, description:d}); }
-  const sp = {AN: $("#spAN").value.trim().replace(/\/+$/, ""), MA: $("#spMA").value.trim().replace(/\/+$/, "")};
+  const notes = [];
+  const spNet = (v, k) => { v = v.trim();
+    // Adresse d'affichage …/Forms/AllItems.aspx?id=/sites/…  → adresse directe (constat 39)
+    const m = v.match(/^(https:\/\/[^/]+)\/.*[?&]id=([^&]+)/i); if (m){ v = m[1] + decodeURIComponent(m[2]); notes.push(`${k} : adresse d'affichage convertie en adresse directe.`); }
+    v = v.replace(/\/+$/, "");
+    if (/_RODAGE$/.test(k) && /\/99_EN(%20| )RODAGE$/i.test(v)){ v = v.replace(/\/99_EN(%20| )RODAGE$/i, ""); notes.push(`${k} : « 99_EN RODAGE » retiré de la fin (les outils l'ajoutent eux-mêmes).`); }
+    return v; };
+  const sp = {...(ref?.sharepoint || {})};
+  for (const [k, id] of [["AN","#spAN"],["MA","#spMA"],["AN_RODAGE","#spANR"],["MA_RODAGE","#spMAR"]]){ const v = spNet($(id).value, k); $(id).value = v; if (v) sp[k] = v; else delete sp[k]; }
   for (const [k, v] of Object.entries(sp)) if (v && !/^https:\/\/[a-z0-9-]+\.sharepoint\.com\//i.test(v)) err.push(`Adresse ${k} : doit commencer par https://<locataire>.sharepoint.com/`);
+  const resp = {};
+  for (const l of $("#respReg").value.split(/\n/)){ if (!l.trim()) continue; const m = l.match(/^\s*([^=]+?)\s*=\s*(.+?)\s*$/); if (!m) err.push(`Responsable : « ${l.trim()} » — forme attendue NUMÉRO = Prénom Nom`); else resp[m[1].toUpperCase()] = m[2]; }
   const ch = {AN: $("#chAN").value, MA: $("#chMA").value, AN_RODAGE: $("#chANR").value, MA_RODAGE: $("#chMAR").value};
   for (const k in ch){ ch[k] = ch[k].trim().replace(/^"|"$/g, "").replace(/\\+$/, ""); if (!ch[k]) delete ch[k]; else if (!/^([A-Z]:\\|\\\\)/i.test(ch[k])) err.push(`Chemin ${k} : chemin Windows complet attendu (ex. D:\\…)`); }
   if (err.length) return alert("À corriger :\n" + err.join("\n"));
   const ext = v => v.split(/[,;\s]+/).map(x => x.trim().toLowerCase()).filter(Boolean).map(x => x.startsWith(".") ? x : "." + x);
   const n = ref ? JSON.parse(JSON.stringify(ref)) : {arpenteurs: []};
-  n.nat = nat.sort((a, b) => a.code.localeCompare(b.code)); n.brutes = {...(n.brutes || {}), demander: ext($("#brDem").value), gnss: ext($("#brGnss").value)}; n.sharepoint = sp; n.chemins = ch; n.version = auj();
-  if (!confirm(`Enregistrer ${nat.length} natures, les extensions, les adresses SharePoint et les chemins des dossiers de contrats dans reference.json ? L'ancienne version est archivée.`)) return;
-  try { await ecrireRef(n); ref = n; window.M003?.refCharge?.(); log("#tablesLog", `Tables enregistrées (${nat.length} natures).`); } catch(e){ log("#tablesLog", `Échec : ${e.message}`); }
+  n.nat = nat.sort((a, b) => a.code.localeCompare(b.code)); n.brutes = {...(n.brutes || {}), demander: ext($("#brDem").value), gnss: ext($("#brGnss").value)}; n.sharepoint = sp; n.chemins = ch; n.responsables_registres = resp; n.version = auj();
+  // Confirmation détaillée (constats 63, 64) : on voit ce qui sera écrit, les vides sont signalés
+  const lib = {AN:"ARPENT-NORD – actifs", MA:"MECATECH – actifs", AN_RODAGE:"ARPENT-NORD – rodage", MA_RODAGE:"MECATECH – rodage"};
+  const ligne = (o, k) => `  ${lib[k]} : ${o[k] || "⚠ (vide)"}`;
+  const ici = root?.name || "", estRod = /RODAGE/i.test(ici);
+  const vides = Object.keys(lib).filter(k => !ch[k] && (estRod ? /_RODAGE$/.test(k) : !/_RODAGE$/.test(k)));
+  const txt = `Enregistrer dans reference.json :\n\n• ${nat.length} natures, extensions\n\n• Chemins des dossiers de contrats :\n${Object.keys(lib).map(k => ligne(ch, k)).join("\n")}\n\n• Adresses SharePoint :\n${Object.keys(lib).map(k => ligne(sp, k)).join("\n")}\n\n• Responsables des registres : ${Object.keys(resp).length}`
+    + (notes.length ? `\n\nCorrections automatiques :\n${notes.join("\n")}` : "")
+    + (vides.length ? `\n\n⚠ ATTENTION : le dossier connecté (« ${ici} ») est un dossier ${estRod ? "de rodage" : "de contrats actifs"}, mais le chemin ${vides.map(k => lib[k]).join(" / ")} est vide. Les outils ne pourront pas construire les chemins complets.` : "")
+    + `\n\nL'ancienne version est archivée.`;
+  if (!confirm(txt)) return;
+  try { await ecrireRef(n); ref = n; majHint(); window.M003?.refCharge?.(); log("#tablesLog", `reference.json enregistré : ${nat.length} natures, ${Object.keys(ch).length} chemin(s), ${Object.keys(sp).length} adresse(s), ${Object.keys(resp).length} responsable(s).`); } catch(e){ log("#tablesLog", `Échec : ${e.message}`); }
 }
 
 /* ===== Interface ===== */
@@ -679,6 +740,13 @@ $("#fMonday").onchange = e => importer([...e.target.files]);
 $("#retention").onchange = analyser;
 $("#btnGenerer").onclick = generer; $("#btnTelecharger").onclick = telecharger;
 $("#btnAjNat").onclick = () => ligneNat(); $("#btnTables").onclick = enregistrerTables;
+$("#btnNatDefaut").onclick = () => { if (!confirm(`Remplacer les natures affichées par la table officielle V03 (${NAT_V03.length} natures) ? Rien n'est écrit avant « Enregistrer ».`)) return; $("#natRows").innerHTML = ""; NAT_V03.forEach(n => ligneNat(n.code, n.description)); log("#tablesLog", "Table NAT V03 chargée à l'écran (non enregistrée)."); };
+/* Copier les tables d'un autre reference.json (constat 34) : natures, extensions, adresses, chemins — jamais les arpenteurs */
+$("#fRefCopie").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { const o = JSON.parse(await f.text()); if (!confirm(`Copier depuis « ${f.name} » : ${o.nat?.length ?? 0} natures, extensions, adresses SharePoint, chemins et responsables ?\nLes codes arpenteurs ne sont pas copiés. Rien n'est écrit avant « Enregistrer ».`)) return;
+    const garde = ref; ref = {...(ref || {}), nat: o.nat || ref?.nat, brutes: o.brutes || ref?.brutes, sharepoint: {...(ref?.sharepoint || {}), ...(o.sharepoint || {})}, chemins: {...(ref?.chemins || {}), ...(o.chemins || {})}, responsables_registres: {...(ref?.responsables_registres || {}), ...(o.responsables_registres || {})}};
+    chargerTables(); ref = garde; log("#tablesLog", `Tables copiées de ${f.name} à l'écran. Vérifiez, puis « Enregistrer dans reference.json ».`);
+  } catch(err){ log("#tablesLog", `Fichier illisible : ${err.message}`); } };
 if (location.hash && document.querySelector(`[data-panel="${location.hash.slice(1)}"]`)) ouvrir(location.hash.slice(1));
 if (!("showDirectoryPicker" in window)){ $("#noSupport").hidden = false; $("#btnPick").disabled = true; } else restaurer();
 </script>
@@ -688,7 +756,7 @@ if (!("showDirectoryPicker" in window)){ $("#noSupport").hidden = false; $("#btn
    Aucune donnée privée dans ce code : chemins, noms et adresses sont lus dans reference.json et dans les dossiers du contrat. */
 (() => {
 "use strict";
-const VERSION = "0.1", VDATE = "2026-11-11";
+const VERSION = "0.2", VDATE = "2026-12-01";
 
 /* --- Choix provisoires (cahier §9) : à confirmer, puis à reporter dans NDA-001 --- */
 const RECEPTION = ["08_PARTAGE", "02_RECEPTION"];                   // boîte d'entrée documentaire (NDA §6.7)
@@ -729,14 +797,16 @@ const ext = n => { const i = n.lastIndexOf("."); return i <= 0 ? "" : n.slice(i)
 const base = n => { const i = n.lastIndexOf("."); return i <= 0 ? n : n.slice(0, i); };
 const nomDe = rel => rel.split("/").pop();
 const sansAccent = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-const propre = (s, max = 40) => sansAccent(s).toUpperCase().replace(/[^A-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max).replace(/_+$/, "");
+const propre = (s, max = 40) => { let t = sansAccent(s).toUpperCase().replace(/[^A-Z0-9-]+/g, "_").replace(/_?-_|_-_?/g, "_").replace(/_{2,}/g, "_").replace(/^[_-]+|[_-]+$/g, "");
+  if (t.length > max){ const c = t.slice(0, max), k = c.lastIndexOf("_"); t = (t[max] === "_" || k < max / 2) ? c : c.slice(0, k); }
+  return t.replace(/[_-]+$/, ""); };
 const taille = o => o < 1024 ? `${o} o` : o < 1048576 ? `${(o/1024).toFixed(0)} ko` : `${(o/1048576).toFixed(1)} Mo`;
 const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const verrouille = e => /NoModificationAllowed|InvalidModification|InvalidState|being used|another process|verrou/i.test(`${e?.name} ${e?.message}`);
 function msg(html, kind = "ok", keep = false){
-  q("#recMsg").innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : "";
-  clearTimeout(msg.t); if (html && kind === "ok" && !keep) msg.t = setTimeout(() => { q("#recMsg").innerHTML = ""; }, 7000);
+  // Le message reste affiché jusqu'à la prochaine action ou jusqu'à « × » (constat 97)
+  q("#recMsg").innerHTML = html ? `<div class="msg ${kind}"><button type="button" class="fermer" title="Fermer" onclick="this.parentNode.remove()">×</button>${html}</div>` : "";
 }
 function journalUi(id, t){ const d = q(id); d.textContent += `${maint().slice(11)}  ${t}\n`; d.scrollTop = d.scrollHeight; }
 
@@ -784,6 +854,9 @@ let C = null;                 // contrat : {nom, h}
 let REG = [];                 // registre affiché
 let regEnAttente = null;      // registre non écrit (fichier ouvert dans Excel) : {rows, apres}
 let pending = [], seq = 0;    // fichiers prêts à déposer
+const selNos = new Set();     // documents cochés au registre, conservés quand on filtre (constat 73)
+const ajoutsSession = new Set(); // No ajoutés pendant la session (constat 104)
+let fileCourriels = [], fileTotal = 0; // plusieurs courriels déposés ensemble : un lot par courriel (constat 101)
 let inscription = null;       // {lot, dir} : inscription d'un dossier existant (sans recopie)
 let aRetirerDeLaRacine = [];  // fichiers déposés hors lot à la racine de 02_RECEPTION (regroupés)
 const edits = {};             // modifications du registre avant classement, par No
@@ -867,14 +940,15 @@ async function choisirContrat(nom){
 /* ===== Registre ===== */
 async function lireRegistre(){ const t = await lireTexte(C.h, REGISTRE); return t ? csvLire(t) : []; }
 async function lireRetires(){ const t = await lireTexte(C.h, RETIRES); return t ? csvLire(t) : []; }
-async function ecrireRegistre(rows, apres = ""){
+async function ecrireRegistre(rows, apres = "", jrn = null){
   rows.sort((a, b) => a.No.localeCompare(b.No));
-  try { await ecrire(C.h, REGISTRE, csvEcrire(rows, REG_COLS)); regEnAttente = null; REG = rows; return true; }
+  try { await ecrire(C.h, REGISTRE, csvEcrire(rows, REG_COLS)); regEnAttente = null; REG = rows; if (jrn) await journal(...jrn); return true; }
   catch(e){
-    regEnAttente = {rows, apres}; REG = rows;
+    // Le journal n'est écrit qu'APRÈS le registre (constat 96); l'écran signale l'attente
+    regEnAttente = {rows, apres, jrn};
     if (verrouille(e)) msg(`Le registre <b>${REGISTRE.join("\\")}</b> est ouvert (probablement dans Excel). Fermez-le, puis cliquez « Réessayer ». Rien n'est perdu : les fichiers sont déjà écrits et le manifeste du lot contient les mêmes informations. <button type="button" class="btn small" id="recReessayer">Réessayer</button>`, "warn", true);
     else msg(`Le registre n'a pas pu être écrit : ${e_(e.message)}. <button type="button" class="btn small" id="recReessayer">Réessayer</button>`, "bad", true);
-    q("#recReessayer")?.addEventListener("click", async () => { if (await ecrireRegistre(regEnAttente.rows, regEnAttente.apres)){ msg(`Registre enregistré.${apres ? " " + apres : ""}`); rendreRegistre(); } });
+    q("#recReessayer")?.addEventListener("click", async () => { if (await ecrireRegistre(regEnAttente.rows, regEnAttente.apres, regEnAttente.jrn)){ msg(`Registre enregistré.${apres ? " " + apres : ""}`); rendreRegistre(); } });
     return false;
   }
 }
@@ -918,7 +992,8 @@ const ETAT = {"À classer":"new", "Classé":"ok", "Remplacé":"warn", "Rejeté":
 function rendreRegistre(){
   const tb = q("#recTable");
   if (!C){ tb.innerHTML = `<tr><td class="empty">Choisissez l'entité et le contrat.</td></tr>`; q("#recRegPied").textContent = ""; return; }
-  const rows = filtrer().sort((a, b) => (b.Date_Reception + b.No).localeCompare(a.Date_Reception + a.No));
+  const tri = q("#recTri")?.value || "date";
+  const rows = filtrer().sort((a, b) => tri === "no" ? b.No.localeCompare(a.No) : (b.Date_Reception + b.No).localeCompare(a.Date_Reception + a.No));
   const optT = cur => TYPES.map(t => `<option ${t.t === cur ? "selected" : ""}>${e_(t.t)}</option>`).join("");
   const optD = cur => `<option value="">—</option>` + DISC.map(d => `<option value="${d.c}" ${d.c === cur ? "selected" : ""}>${d.c} – ${d.n}</option>`).join("");
   tb.innerHTML = `<thead><tr><th><input type="checkbox" id="recTout" title="Tout sélectionner (à classer)"></th><th>No</th><th>Statut</th><th>Reçu le</th><th>Émetteur / objet</th><th>Fichier</th><th>Type</th><th>Disc.</th><th>Identifiant</th><th>Rév.</th><th>Destination</th><th></th></tr></thead><tbody>` +
@@ -927,24 +1002,25 @@ function rendreRegistre(){
       const dDos = (r.Destination || "").split("\\").slice(0, -1).join("\\"), dLot = dDos.startsWith(RECEPTION.join("\\"));
       const dest = ac ? (d.parts ? (d.lot ? "reste dans le lot" : d.parts.join("\\")) : `<span style="color:var(--warn)">choisir la discipline</span>`) : (r.Statut === "Rejeté" ? "" : dLot ? "lot de réception" : e_(dDos));
       const sousDos = r.Fichier.includes("/") ? r.Fichier.slice(0, r.Fichier.lastIndexOf("/")) : "";
-      return `<tr data-no="${e_(r.No)}" class="${r.Statut_fichier === "VC" || r.Statut === "Rejeté" ? "vc" : ""}">
-        <td>${ac ? `<input type="checkbox" class="sel">` : ""}</td><td>${e_(r.No)}</td>
-        <td><span class="state ${ETAT[r.Statut] || ""}">${e_(r.Statut)}</span>${r.Statut_fichier ? ` <span class="small muted" title="Statut fichier NDA-001">${e_(r.Statut_fichier)}</span>` : ""}</td>
+      return `<tr data-no="${e_(r.No)}" class="${r.Statut_fichier === "VC" || r.Statut === "Rejeté" ? "vc" : ""} ${ajoutsSession.has(r.No) ? "recent" : ""}">
+        <td>${ac ? `<input type="checkbox" class="sel" ${selNos.has(r.No) ? "checked" : ""}>` : ""}</td><td>${e_(r.No)}${ajoutsSession.has(r.No) ? `<br><span class="small" style="color:var(--ok,#2a7)">ajouté</span>` : ""}</td>
+        <td><span class="state ${ETAT[r.Statut] || ""}">${e_(r.Statut)}</span>${r.Statut_fichier && !ac ? ` <span class="small muted" title="Statut fichier NDA-001">${e_(r.Statut_fichier)}</span>` : ""}</td>
         <td>${e_(r.Date_Reception)}</td><td class="wrap"><b>${e_(r.Emetteur)}</b><br><span class="small muted">${e_(r.Objet)}</span></td>
         <td class="fich" title="${e_(r.Lot_Reception + "/" + r.Fichier)}"><b>${e_(nomDe(r.Fichier))}</b>${sousDos ? `<br><span class="small muted">dans ${e_(sousDos)}</span>` : ""}${r.Remplace ? `<br><span class="small" style="color:var(--new)">remplace ${e_(r.Remplace)}</span>` : ""}${r.Remplace_par ? `<br><span class="small" style="color:var(--warn)">remplacé par ${e_(r.Remplace_par)}</span>` : ""}${r.Remarques ? `<br><span class="small muted">${e_(r.Remarques.split(" · ").filter(x => !/^(extrait de|pièce jointe de)/.test(x)).join(" · "))}</span>` : ""}</td>
         ${ac ? `<td class="ed"><select data-k="Type">${optT(valeur(r, "Type"))}</select></td><td class="ed"><select data-k="Discipline">${optD(valeur(r, "Discipline"))}</select></td>
               <td class="ed"><input class="id" data-k="Identifiant" value="${e_(valeur(r, "Identifiant"))}"></td><td class="ed"><input class="rv" data-k="Revision" value="${e_(valeur(r, "Revision"))}"></td>`
            : `<td>${e_(r.Type)}</td><td>${e_(r.Discipline)}</td><td>${e_(r.Identifiant)}</td><td>${e_(r.Revision)}</td>`}
         <td class="dest">${dest}</td>
-        <td class="act">${r.Statut !== "Rejeté" ? `<button type="button" class="ico" data-a="ouvrir" title="Ouvrir le fichier">Ouvrir</button><button type="button" class="ico" data-a="chemin" title="Copier le chemin complet (Explorateur, Civil 3D)">Chemin</button><button type="button" class="ico" data-a="dossier" title="${E.sp ? "Ouvrir le dossier dans SharePoint" : "Copier le chemin du dossier"}">Dossier</button>` : ""}<button type="button" class="ico x" data-a="retirer" title="Retirer la ligne du registre (avec motif)">✕</button></td></tr>`;
+        <td class="act">${r.Statut !== "Rejeté" ? `<button type="button" class="ico" data-a="ouvrir" title="Ouvrir le fichier">Ouvrir</button><button type="button" class="ico" data-a="chemin" title="Copier le chemin complet (Explorateur, Civil 3D)">Chemin</button><button type="button" class="ico" data-a="dossier" title="${E.sp ? "Ouvrir le dossier dans SharePoint" : "Copier le chemin du dossier"}">Dossier</button>` : ""}<button type="button" class="ico x" data-a="retirer" title="Retirer du registre (avec motif)">✕ Retirer</button></td></tr>`;
     }).join("") : `<tr><td colspan="12" class="empty">${REG.length ? "Aucun document ne correspond aux filtres." : "Registre vide : aucun document reçu pour ce contrat."}</td></tr>`) + "</tbody>";
   const n = s => REG.filter(r => r.Statut === s).length;
   q("#recRegPied").textContent = `${REG.length} document(s) : ${n("À classer")} à classer, ${n("Classé")} classé(s), ${n("Remplacé")} remplacé(s), ${n("Rejeté")} rejeté(s). Registre : ${REGISTRE.join("\\")}.`;
   majSelection();
 }
 function majSelection(){
-  const s = [...document.querySelectorAll("#recTable .sel:checked")].length;
-  q("#recClasser").disabled = !s; q("#recSelInfo").textContent = s ? `${s} document(s) sélectionné(s)` : "Cochez les documents à classer.";
+  for (const no of [...selNos]) if (!REG.some(r => r.No === no && r.Statut === "À classer")) selNos.delete(no);
+  const s = selNos.size, vis = [...document.querySelectorAll("#recTable .sel:checked")].length;
+  q("#recClasser").disabled = !s; q("#recSelInfo").textContent = s ? `${s} document(s) sélectionné(s)${vis < s ? ` (dont ${s - vis} masqué(s) par les filtres)` : ""}` : "Cochez les documents à classer.";
 }
 
 /* --- Ouvrir, copier les chemins --- */
@@ -975,8 +1051,7 @@ async function retirer(no){
   catch(e){ return msg(`Retrait annulé : ${verrouille(e) ? "le fichier des lignes retirées est ouvert dans Excel" : e_(e.message)}.`, "bad", true); }
   rows.splice(i, 1);
   for (const x of rows){ if (x.Remplace_par === no){ x.Remplace_par = ""; if (x.Statut === "Remplacé"){ x.Statut = "Classé"; x.Statut_fichier = "VV"; } } }
-  if (await ecrireRegistre(rows)) msg(`${no} retiré du registre. Pour le remettre : « Réindexer depuis les lots » ne réinscrit pas une ligne retirée; supprimez-la de ${RETIRES.at(-1)} au besoin.`);
-  await journal("Ligne retirée", `${no} – ${r.Fichier} – ${motif.trim()}`);
+  if (await ecrireRegistre(rows, "", ["Ligne retirée", `${no} – ${r.Fichier} – ${motif.trim()}`])) msg(`${no} retiré du registre. Pour le remettre : « Réindexer depuis les lots » ne réinscrit pas une ligne retirée; supprimez-la de ${RETIRES.at(-1)} au besoin.`);
   rendreRegistre(); majCompteurs();
 }
 
@@ -990,7 +1065,7 @@ function cmpRev(a, b){
 }
 async function classerSelection(){
   const user = q("#recUser").value.trim(); if (!user) return msg("Inscrivez votre nom (en haut) avant de classer : il est noté au registre.", "bad", true);
-  const nos = [...document.querySelectorAll("#recTable .sel:checked")].map(x => x.closest("tr").dataset.no);
+  const nos = [...selNos];
   const rows = await lireRegistre();
   const sel = rows.filter(r => nos.includes(r.No) && r.Statut === "À classer");
   for (const r of sel) Object.assign(r, edits[r.No] || {});
@@ -1038,12 +1113,12 @@ async function classerSelection(){
         r.Remplace = p.prev.map(x => `${x.No}${x.Revision ? ` (rév. ${x.Revision} du ${x.Date_Reception})` : ` (du ${x.Date_Reception})`}`).join(", ");
         for (const x of p.prev){ x.Statut = "Remplacé"; x.Statut_fichier = "VC"; x.Remplace_par = r.No; }
       }
-      delete edits[r.No]; fait.push(p);
+      delete edits[r.No]; selNos.delete(r.No); fait.push(p);
     } catch(e){ conflits.push(`${r.No} : copie impossible (${e.message})`); }
   }
   const rempl = fait.flatMap(p => (p.prev || []).map(x => `${p.r.No} remplace ${x.No}${x.Revision ? ` (rév. ${x.Revision} du ${x.Date_Reception})` : ""}`));
   const resume = `${fait.length} document(s) classé(s).${rempl.length ? " " + rempl.join("; ") + " — l'ancienne version est marquée VC au registre, sans être déplacée." : ""}`;
-  const ok = await ecrireRegistre(rows, resume);
+  const ok = await ecrireRegistre(rows, resume, ["Classement", fait.map(p => `${p.r.No}→${p.lot ? "lot" : p.dossier}`).join(", ") + (rempl.length ? ` | ${rempl.join("; ")}` : "")]);
   // trace dans les manifestes des lots
   const parLot = {}; fait.forEach(p => (parLot[p.r.Lot_Reception] ??= []).push(p));
   for (const [lot, ps] of Object.entries(parLot)){
@@ -1051,7 +1126,6 @@ async function classerSelection(){
       for (const p of ps){ const d = (m.documents || []).find(x => x.no === p.r.No); if (d) Object.assign(d, {statut: "Classé", statut_fichier: p.r.Statut_fichier, destination: p.r.Destination, classe_par: user, classe_le: p.r.Date_Classement}); }
       await ecrire(C.h, [...RECEPTION, lot, MANIFESTE], JSON.stringify(m, null, 2)); } catch {}
   }
-  await journal("Classement", fait.map(p => `${p.r.No}→${p.lot ? "lot" : p.dossier}`).join(", ") + (rempl.length ? ` | ${rempl.join("; ")}` : ""));
   journalUi("#recRegLog", resume + (conflits.length ? ` Non classés : ${conflits.join(" | ")}` : ""));
   if (ok) msg(e_(resume) + (conflits.length ? `<br><span style="color:var(--warn)">Non classés : ${conflits.map(e_).join("<br>")}</span>` : ""), conflits.length ? "warn" : "ok", !!conflits.length);
   rendreRegistre(); majCompteurs();
@@ -1087,7 +1161,7 @@ async function reindexer(){
   await chargerRegistre(); await rendreLots();
 }
 function ligneDe(m, d){
-  return {No: d.no, Statut: m.statut === "Rejeté" ? "Rejeté" : (d.statut || "À classer"), Statut_fichier: m.statut === "Rejeté" ? "" : (d.statut_fichier || "VV"),
+  return {No: d.no, Statut: m.statut === "Rejeté" ? "Rejeté" : (d.statut || "À classer"), Statut_fichier: m.statut === "Rejeté" ? "" : (d.statut_fichier ?? ((d.statut || "À classer") === "Classé" ? "VV" : "")),
     Date_Reception: m.date_reception, Emetteur: m.emetteur, Objet: m.objet, Lot_Reception: m.lot, Fichier: d.fichier, Taille: d.taille, Type: d.type, Discipline: d.discipline || "",
     Identifiant: d.identifiant || "", Revision: d.revision || "", Cle: d.cle || "", Remplace: "", Remplace_par: "", Destination: d.destination || "",
     Recu_par: m.depose_par, Date_Depot: m.depose_le, Classe_par: d.classe_par || "", Date_Classement: d.classe_le || "", Remarques: [d.origine && d.origine !== "déposé" ? d.origine : "", d.remarque || ""].filter(Boolean).join(" · ")};
@@ -1123,7 +1197,7 @@ async function rejeterLot(nom){
     await ecrire(C.h, [...RECEPTION, nom, MANIFESTE], JSON.stringify(m, null, 2));
     await ecrire(C.h, [...RECEPTION, nom, REJET_TXT], `Lot rejeté le ${maint()} par ${user || "?"}\r\nMotif : ${motif.trim()}\r\n`);
   } catch(e){ return msg(`Rejet annulé : ${e_(e.message)}`, "bad", true); }
-  await ecrireRegistre(rows); await journal("Lot rejeté", `${nom} – ${motif.trim()}`);
+  await ecrireRegistre(rows, "", ["Lot rejeté", `${nom} – ${motif.trim()}`]);
   msg(`Lot « ${e_(nom)} » rejeté (${lr.length} ligne(s)).`); await chargerRegistre(); await rendreLots();
 }
 async function inscrireDossier(l){
@@ -1133,7 +1207,7 @@ async function inscrireDossier(l){
   for (const x of await inventaire(l.h)) if (x.rel !== MANIFESTE && x.rel !== REJET_TXT) ajouterItem({rel: x.rel, blob: await x.h.getFile(), origine: "déposé"});
   const m = l.n.match(/^(\d{2})(\d{2})(\d{2})_([^_]+)_?(.*)$/);
   if (m){ q("#recDate").value = `20${m[1]}-${m[2]}-${m[3]}`; q("#recEmetteur").value = m[4]; q("#recObjet").value = m[5].replace(/_/g, " "); }
-  ongletRec("depot"); majLot(); rendrePending();
+  await affinerTypes(pending); verifDoublons(); ongletRec("depot"); majLot(); rendrePending();
   msg(`Dossier « ${e_(l.n)} » chargé : vérifiez la date, l'émetteur et l'objet, puis « Enregistrer la réception ». Les fichiers ne seront pas recopiés ni renommés.`, "ok", true);
 }
 async function regrouper(hors){
@@ -1142,14 +1216,18 @@ async function regrouper(hors){
   for (const x of hors) ajouterItem({rel: x.n, blob: await x.h.getFile(), origine: "déposé"});
   aRetirerDeLaRacine = hors.map(x => x.n);
   for (const it of pending.filter(i => ext(i.rel) === ".eml")) await analyserEml(it);
+  for (const it of pending.filter(i => ext(i.rel) === ".msg" && !i.parent)) await analyserMsg(it);
+  await affinerTypes(pending); verifDoublons();
   ongletRec("depot"); majLot(); rendrePending();
   msg(`${hors.length} fichier(s) chargé(s). Inscrivez la date de réception, l'émetteur et l'objet, puis « Enregistrer la réception » : ils seront copiés dans un lot, puis retirés de la racine de 02_RECEPTION (confirmation demandée).`, "ok", true);
 }
 
 /* ===== Détection : type, discipline, identifiant, révision ===== */
 const mot = w => new RegExp(`(^|[^A-Z])${w}([^A-Z]|$)`);
-const D_MOTS = [["ARC", [/ARCHI/, mot("ARC"), mot("ARCH"), /^A[-_ ]?\d{2,}/]], ["STR", [/STRUCT/, mot("STR"), mot("STRUC"), /^S[-_ ]?\d{2,}/]], ["CIV", [/CIVIL/, mot("CIV"), /^C[-_ ]?\d{2,}/]],
-  ["GEO", [/GEOMET/, /ARPENT/, mot("GEO"), /CERTIFICAT/, /LOCALISATION/, /COPIE_?CONFORME/]], ["MEC", [/MECANI/, mot("MEC"), mot("MECA"), /^M[-_ ]?\d{2,}/]]];
+const debut = w => new RegExp(`(^|[^A-Z])${w}`);   // début de mot seulement : « conSTRUCTion » n'est pas STR (constat 75)
+const D_MOTS = [["ARC", [debut("ARCHITEC"), mot("ARC"), mot("ARCH"), /^A[-_ ]?\d{2,}/]], ["STR", [debut("STRUCT"), mot("STR"), mot("STRUC"), /^S[-_ ]?\d{2,}/]], ["CIV", [debut("CIVIL"), mot("CIV"), /^C[-_ ]?\d{2,}/]],
+  ["GEO", [debut("GEOMET"), debut("ARPENT"), mot("GEO"), debut("CERTIFICAT"), debut("LOCALISATION"), /COPIE[_ ]?CONFORME/, /^GL\d{3,}/, mot("STN")]], ["MEC", [debut("MECANI"), mot("MEC"), mot("MECA"), /^M[-_ ]?\d{2,}/]]];
+const RE_LEVE = /^\d{6}[A-Z0-9]{4}\d[A-Z]{3}\d{2}(?=$|[_ .-])/i;   // nom de levé AAMMJJSECT#NATSS (constat 101)
 const RE_NDA = /^([A-Z]{2}\d{4}-(?:PRE|CON|TQC)-[A-Z0-9_]+-[A-Z]{2,4}-[A-Z]{2,4}-[A-Z0-9]{1,4}-\d{2,4})-([0-9A-Z]{1,3})$/;
 const RE_REV = /(?:^|[ _.\-])(?:REVISION|REV|R)[ _.\-]?(\d{1,3}|[A-Z])$/;
 function detecter(rel){
@@ -1163,9 +1241,12 @@ function detecter(rel){
   else if (EXT_3D.includes(x)) type = "Modèle 3D";
   else if (x === ".dwg" || x === ".dxf") type = /IMPLANT|(^|[^A-Z])IMPL([^A-Z]|$)|POINTS?([^A-Z]|$)/.test(B) ? "Fichier d'implantation" : /(^|[^A-Z0-9])3D([^A-Z0-9]|$)|MODELE|SURFACE/.test(B) ? "Modèle 3D" : "Plan DWG/DXF";
   else if (EXT_PTS.includes(x)) type = /STATION|RESEAU|REPERE|CONTROLE|CTRL/.test(B) ? "Réseau de stations" : "Fichier d'implantation";
+  else if (x === ".pdf" && (/^(RE|TR|FW|FWD)[_ :]/.test(B) || debut("COURRIEL").test(B))) type = "Courriel";
+  else if (x === ".pdf" && (mot("STN").test(B) || /STATION|RESEAU/.test(B))) type = "Réseau de stations";
   else if (x === ".pdf") type = (/PLAN|FEUILLET|DESSIN|COUPE|DETAIL|ELEVATION|^[A-Z]{1,4}[-_ ]?\d{2,}/.test(B) || /(^|\/)(PDF|PLANS?)[_ /]/.test(CH)) ? "Plan PDF" : "Document divers";
   else type = "Document divers";
   let disc = "";
+  if (["Fichier de soutien", "Archive zip", "Courriel", "Photo / image"].includes(type)) return {type, disc, ident: "", rev: "", cle: sansAccent(b).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "")};
   for (const [c, res] of D_MOTS) if (res.some(re => re.test(B))) { disc = c; break; }
   if (!disc) for (const [c, res] of D_MOTS) if (res.slice(0, 3).some(re => re.test(CH.replace(/\.[A-Z0-9]+$/, "")))) { disc = c; break; }
   let ident = "", rev = "", cle;
@@ -1226,8 +1307,9 @@ function parcourir(raw, out, ignInline, parentCt = ""){
   if (/^message\/rfc822/i.test(ct) && !/^inline/i.test(cd)){ out.push({nom: (fn || (entetes(body.split(/\r?\n\r?\n/)[0])["subject"] || "message") ) .replace(/[\\/:*?"<>|]+/g, "_").replace(/(\.eml)?$/i, ".eml"), u8: corps(body, h["content-transfer-encoding"])}); return h; }
   if (!fn) return h;
   const inline = /^inline/i.test(cd) || (!cd && h["content-id"]) || (/^multipart\/related/i.test(parentCt) && h["content-id"]);
-  if (ignInline && inline && /^image\//i.test(ct) && h["content-id"]) return h;
-  out.push({nom: fn.replace(/[\\/:*?"<>|]+/g, "_"), u8: corps(body, h["content-transfer-encoding"])});
+  const u8 = corps(body, h["content-transfer-encoding"]);
+  if (ignInline && inline && /^image\//i.test(ct) && h["content-id"] && u8.length < 30720){ out.ignorees = (out.ignorees || 0) + 1; return h; }
+  out.push({nom: fn.replace(/[\\/:*?"<>|]+/g, "_"), u8});
   return h;
 }
 async function analyserEml(it){
@@ -1235,11 +1317,15 @@ async function analyserEml(it){
   let h; try { h = parcourir(raw, pj, q("#recSignature").checked); } catch(e){ it.note = `courriel non analysé (${e.message})`; return; }
   const d = new Date(h.date || ""); const date = isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
   it.courriel = {de: h.from || "", a: h.to || "", date: h.date || "", objet: h.subject || ""};
-  it.note = `${pj.length} pièce(s) jointe(s) extraite(s)`;
+  it.note = `${pj.length} pièce(s) jointe(s) extraite(s)${pj.ignorees ? `, ${pj.ignorees} petite(s) image(s) de signature ignorée(s)` : ""}`;
   const dossier = it.rel.includes("/") ? it.rel.slice(0, it.rel.lastIndexOf("/") + 1) : "";
   for (const p of pj) ajouterItem({rel: dossier + p.nom, blob: new Blob([p.u8]), origine: `pièce jointe de ${nomDe(it.rel)}`, parent: it.id});
-  // champs de l'envoi proposés à partir du premier courriel
+  proposerChamps(date, h.subject, h.from);
+}
+// champs de l'envoi proposés à partir du courriel
+function proposerChamps(date, subject, from){
   if (!q("#recDate").dataset.touche && date) q("#recDate").value = date;
+  const h = {subject, from};
   if (!q("#recObjet").value && h.subject) q("#recObjet").value = h.subject.replace(/^((RE|TR|FW|FWD|RÉF)\s*:\s*)+/i, "").trim();
   if (!q("#recEmetteur").value && h.from){
     const dom = (h.from.match(/@([^>\s]+)/) || [])[1] || "", nomAff = h.from.replace(/<[^>]*>/, "").replace(/"/g, "").trim();
@@ -1247,6 +1333,59 @@ async function analyserEml(it){
     const lab = CONNUS[dom.toLowerCase()] || dom.toLowerCase().replace(/(\.gouv)?\.(qc\.ca|gc\.ca|ca|com|net|org|qc)$/, "").replace(/\.gouv$/, "").split(".").pop();
     q("#recEmetteur").value = /^(gmail|outlook|hotmail|yahoo|live|videotron|bell|icloud|sympatico)$/i.test(lab) ? nomAff : lab.toUpperCase();
   }
+}
+
+/* ===== Courriel Outlook .msg (format CFB) : en-têtes et pièces jointes (constat 103) ===== */
+function lireCFB(buf){
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  if (dv.getUint32(0, true) !== 0xE011CFD0 || dv.getUint32(4, true) !== 0xE11AB1A1) throw new Error("fichier .msg non reconnu");
+  const ssz = 1 << dv.getUint16(30, true), mssz = 1 << dv.getUint16(32, true), FIN = 0xFFFFFFFA;
+  const dirStart = dv.getUint32(48, true), cutoff = dv.getUint32(56, true), mfStart = dv.getUint32(60, true), nMf = dv.getUint32(64, true);
+  let difS = dv.getUint32(68, true); const nDif = dv.getUint32(72, true);
+  const off = s => (s + 1) * ssz;
+  const difat = []; for (let i = 0; i < 109; i++){ const v = dv.getUint32(76 + i * 4, true); if (v < FIN) difat.push(v); }
+  for (let k = 0; k < nDif && difS < FIN; k++){ for (let i = 0; i < ssz / 4 - 1; i++){ const v = dv.getUint32(off(difS) + i * 4, true); if (v < FIN) difat.push(v); } difS = dv.getUint32(off(difS) + ssz - 4, true); }
+  const fat = []; for (const s of difat) for (let i = 0; i < ssz / 4; i++) fat.push(dv.getUint32(off(s) + i * 4, true));
+  const chaine = (s, t) => { const o = []; while (s < FIN && o.length < 1e6){ o.push(s); s = t[s]; } return o; };
+  const lire = s => { const c = chaine(s, fat), o = new Uint8Array(c.length * ssz); c.forEach((x, i) => o.set(u8.subarray(off(x), off(x) + ssz), i * ssz)); return o; };
+  const db = lire(dirStart), dd = new DataView(db.buffer), ents = [], u16 = new TextDecoder("utf-16le");
+  for (let i = 0; i < db.length / 128; i++){ const b = i * 128, nl = dd.getUint16(b + 64, true);
+    ents.push({nom: nl > 2 ? u16.decode(db.subarray(b, b + nl - 2)) : "", type: db[b + 66], g: dd.getUint32(b + 68, true), d: dd.getUint32(b + 72, true), ch: dd.getUint32(b + 76, true), start: dd.getUint32(b + 116, true), size: dd.getUint32(b + 120, true)}); }
+  const mini = ents[0].start < FIN ? lire(ents[0].start) : new Uint8Array(0);
+  const mf = []; if (nMf){ const mb = lire(mfStart), mv = new DataView(mb.buffer); for (let i = 0; i < mb.length / 4; i++) mf.push(mv.getUint32(i * 4, true)); }
+  const data = e => { if (e.size < cutoff){ const c = chaine(e.start, mf), o = new Uint8Array(c.length * mssz); c.forEach((x, i) => o.set(mini.subarray(x * mssz, (x + 1) * mssz), i * mssz)); return o.subarray(0, e.size); } return lire(e.start).subarray(0, e.size); };
+  const enfants = i => { const o = {}, vus = new Set(); const w = k => { if (k >= FIN || k >= ents.length || vus.has(k)) return; vus.add(k); w(ents[k].g); o[ents[k].nom.toUpperCase()] = k; w(ents[k].d); }; w(ents[i].ch); return o; };
+  return {ents, data, enfants};
+}
+function msgProps(cf, i){
+  const m = cf.enfants(i), u16 = new TextDecoder("utf-16le");
+  const str = tag => { let k = m[`__SUBSTG1.0_${tag}001F`]; if (k != null) return u16.decode(cf.data(cf.ents[k])).replace(/\0+$/, "");
+    k = m[`__SUBSTG1.0_${tag}001E`]; if (k != null) return new TextDecoder("windows-1252").decode(cf.data(cf.ents[k])).replace(/\0+$/, ""); return ""; };
+  const bin = tag => { const k = m[`__SUBSTG1.0_${tag}0102`]; return k != null ? cf.data(cf.ents[k]) : null; };
+  const temps = (tags, entete) => { const k = m["__PROPERTIES_VERSION1.0"]; if (k == null) return null; const p = cf.data(cf.ents[k]), v = new DataView(p.buffer, p.byteOffset, p.byteLength);
+    for (const tag of tags) for (let o = entete; o + 16 <= p.length; o += 16) if (v.getUint32(o, true) === tag){ const ft = v.getUint32(o + 8, true) + v.getUint32(o + 12, true) * 4294967296; return new Date(ft / 10000 - 11644473600000); } return null; };
+  return {m, str, bin, temps};
+}
+async function analyserMsg(it){
+  let cf; try { cf = lireCFB(await it.blob.arrayBuffer()); } catch(e){ it.note = `courriel .msg non lu (${e.message}) : glissez aussi ses pièces jointes`; return; }
+  const P = msgProps(cf, 0);
+  const objet = P.str("0037"), deNom = P.str("0C1A") || P.str("0042"), deAdr = P.str("5D01") || P.str("0C1F") || P.str("0065");
+  const d = P.temps([0x0E060040, 0x00390040], 32);
+  const date = d && !isNaN(d) ? `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}` : "";
+  const de = deAdr && deAdr.includes("@") ? `${deNom} <${deAdr}>` : deNom;
+  it.courriel = {de, a: P.str("0E04"), date: d ? d.toISOString() : "", objet};
+  const dossier = it.rel.includes("/") ? it.rel.slice(0, it.rel.lastIndexOf("/") + 1) : "";
+  let n = 0, ign = 0, imbr = 0;
+  for (const [nom, k] of Object.entries(P.m)){
+    if (!nom.startsWith("__ATTACH_VERSION1.0_")) continue;
+    const A = msgProps(cf, k), fn = (A.str("3707") || A.str("3704") || `piece_jointe_${n + 1}`).replace(/[\\/:*?"<>|]+/g, "_"), u8 = A.bin("3701");
+    if (!u8){ imbr++; continue; }                         // courriel imbriqué ou objet OLE : non extrait
+    const cid = A.str("3712"), mime = A.str("370E");
+    if (q("#recSignature").checked && cid && (/^image\//i.test(mime) || EXT_IMG.includes(ext(fn))) && u8.length < 30720){ ign++; continue; }
+    ajouterItem({rel: dossier + fn, blob: new Blob([u8]), origine: `pièce jointe de ${nomDe(it.rel)}`, parent: it.id}); n++;
+  }
+  it.note = `courriel Outlook .msg : ${n} pièce(s) jointe(s) extraite(s)${ign ? `, ${ign} petite(s) image(s) de signature ignorée(s)` : ""}${imbr ? `, ${imbr} élément(s) imbriqué(s) non extrait(s)` : ""}${date ? "" : " · date introuvable : vérifiez la date de réception"}`;
+  proposerChamps(date, objet, de);
 }
 
 /* ===== Zip : lecture sans bibliothèque externe (DecompressionStream) ===== */
@@ -1285,6 +1424,9 @@ async function analyserZip(it){
     if (e.err){ ko++; continue; }
     try { ajouterItem({rel: `${dossier}${zb}/${e.nom.slice(prefixeCommun)}`, blob: await decompresser(e), origine: `extrait de ${nomDe(it.rel)}`, parent: it.id}); } catch { ko++; }
   }
+  const enf = pending.filter(i => i.parent === it.id);
+  if (enf.some(i => [".dwg", ".dxf"].includes(ext(i.rel)))) for (const i of enf) if (i.type === "Photo / image"){ i.type = "Fichier de soutien"; i.disc = ""; i.note = "image accompagnant les DWG : classée en soutien"; }
+  for (const i of enf) if (i.type === "Archive zip"){ i.extraire = false; i.note = "zip dans le zip : NON extrait (conservé tel quel; extrayez-le à part si son contenu doit être inscrit)"; }
   it.extraire = true; it.note = `${ent.length - ko} fichier(s) dans l'archive${ko ? `, ${ko} illisible(s)` : ""}`;
 }
 
@@ -1297,14 +1439,44 @@ function ajouterItem(o){
 async function ajouterFichiers(liste){   // liste : [{rel, blob}]
   if (inscription) return msg("Une inscription de dossier existant est en cours : terminez-la ou videz la liste.", "warn");
   if (!C) return msg("Choisissez d'abord l'entité et le contrat.", "bad");
+  liste = liste.filter(f => !IGNORER.includes(nomDe(f.rel).toLowerCase()));
+  // Plusieurs courriels déposés ensemble : un lot par courriel, traités l'un après l'autre (constat 101)
+  const courr = liste.filter(f => [".eml", ".msg"].includes(ext(f.rel)) && !f.rel.includes("/"));
+  if (courr.length > 1 && !pending.length){
+    const autres = liste.filter(f => !courr.includes(f));
+    if (autres.length) return msg(`Vous avez déposé ${courr.length} courriels avec ${autres.length} autre(s) fichier(s). Un courriel = un lot : déposez les courriels seuls (ils seront traités un à la fois), puis les autres fichiers.`, "warn", true);
+    courr.sort((a, b) => (a.blob.lastModified || 0) - (b.blob.lastModified || 0));
+    fileCourriels = courr.slice(1); fileTotal = courr.length; liste = [courr[0]];
+  }
   const ajout = [];
-  for (const f of liste){ if (IGNORER.includes(nomDe(f.rel).toLowerCase())) continue; ajout.push(ajouterItem({rel: f.rel, blob: f.blob, origine: "déposé"})); }
+  for (const f of liste) ajout.push(ajouterItem({rel: f.rel, blob: f.blob, origine: "déposé"}));
   for (const it of ajout){
     if (it.type === "Courriel" && ext(it.rel) === ".eml") await analyserEml(it);
-    else if (it.type === "Courriel") it.note = "courriel Outlook (.msg) conservé tel quel : glissez aussi ses pièces jointes, ou enregistrez-le en .eml";
+    else if (it.type === "Courriel" && ext(it.rel) === ".msg") await analyserMsg(it);
     else if (it.type === "Archive zip") await analyserZip(it);
   }
-  verifDoublons(); majLot(); rendrePending();
+  await affinerTypes(pending); verifDoublons(); majLot(); rendrePending(); majFile();
+}
+function majFile(){
+  const b = q("#recFile"); if (!b) return;
+  b.innerHTML = fileTotal > 1 ? `<div class="msg warn" style="margin:10px 0 0">Courriel <b>${fileTotal - fileCourriels.length} / ${fileTotal}</b> : un lot par courriel. Enregistrez-le (ou « Passer ») pour charger le suivant. <button type="button" class="btn small" id="recPasser">Passer ce courriel</button> <button type="button" class="btn small" id="recArreter">Arrêter la série</button></div>` : "";
+  q("#recPasser")?.addEventListener("click", () => { viderDepot(); suivantCourriel(); });
+  q("#recArreter")?.addEventListener("click", () => { fileCourriels = []; fileTotal = 0; viderDepot(); majFile(); msg("Série de courriels arrêtée."); });
+}
+function suivantCourriel(){
+  if (!fileCourriels.length){ if (fileTotal > 1) msg(`Série terminée (${fileTotal} courriel(s)).`); fileTotal = 0; majFile(); return; }
+  const f = fileCourriels.shift(); ajouterFichiers([f]);
+}
+/* Types affinés d'après le contenu (constats 68, 101) */
+async function affinerTypes(liste){
+  for (const it of liste){
+    if (RE_LEVE.test(base(nomDe(it.rel)))){ it.inclure = false; it.leve = true; it.note = "nom de levé (AAMMJJSECT#NATSS) : à déposer dans Gestion des levés › Dépôt des levés, pas au registre des documents"; continue; }
+    if (it.type === "Fichier d'implantation" && [".txt", ".csv"].includes(ext(it.rel)) && it.blob.size < 50e6){
+      const t = await it.blob.slice(0, 8192).text(), l = t.split(/\r?\n/).filter(x => x.trim());
+      const pts = l.filter(x => /^\s*[\w.#-]+\s*[,;\t ]\s*-?\d+(\.\d+)?\s*[,;\t ]\s*-?\d+(\.\d+)?/.test(x)).length;
+      if (pts < 3 || pts < l.length / 2){ it.type = "Document divers"; it.note = [it.note, "fichier texte sans liste de points : proposé « Document divers »"].filter(Boolean).join(" · "); }
+    }
+  }
 }
 async function collecterDossier(h, prefix, out){
   for await (const [n, x] of h.entries()){ if (x.kind === "file") out.push({rel: prefix + n, blob: await x.getFile()}); else await collecterDossier(x, prefix + n + "/", out); }
@@ -1315,23 +1487,38 @@ function verifDoublons(){
   for (const it of pending){
     if (it.type === "Archive zip" && it.parent) { /* zip dans un zip : gardé tel quel */ }
     const d = REG.find(r => r.Statut !== "Rejeté" && nomDe(r.Fichier).toLowerCase() === nomDe(it.rel).toLowerCase() && +r.Taille === it.taille);
-    const avant = it.doublon; it.doublon = d ? `déjà reçu : ${d.No}, lot ${d.Lot_Reception}` : "";
-    if (d && !avant && !inscription) it.inclure = false;   // doublon exact : exclu par défaut (leçon 52)
+    const avant = it.doublon;
+    const dDepot = !d && pending.find(j => j.id < it.id && j !== it && nomDe(j.rel).toLowerCase() === nomDe(it.rel).toLowerCase() && j.taille === it.taille);
+    it.doublon = d ? `déjà reçu : ${d.No}, lot ${d.Lot_Reception}` : dDepot ? `en double dans ce dépôt (${dDepot.origine})` : "";
+    if ((d || dDepot) && !avant) it.inclure = false;   // doublon exact : exclu par défaut (leçon 52), aussi à l'inscription (constat 98)
+    // Ressemblances : avertissement seulement (le document reste coché)
+    if (!it.doublon && it.type !== "Fichier de soutien" && it.type !== "Courriel"){
+      const memeId = it.ident && REG.find(r => r.Statut !== "Rejeté" && r.Identifiant === it.ident && !(it.rev && r.Revision && it.rev !== r.Revision));
+      const memeTaille = it.taille > 20000 && REG.find(r => r.Statut !== "Rejeté" && +r.Taille === it.taille && ext(r.Fichier) === ext(it.rel));
+      it.alerte = memeId ? `même identifiant (${it.ident}) que ${memeId.No} reçu le ${memeId.Date_Reception} : doublon ou nouvelle version?`
+        : memeTaille ? `même taille exacte que ${memeTaille.No} « ${nomDe(memeTaille.Fichier)} » : copie renommée?` : "";
+    } else it.alerte = "";
   }
 }
 function visibles(){
   const actifs = new Set(pending.filter(i => !(i.type === "Archive zip" && i.extraire === false)).map(i => i.id));
   return pending.filter(i => !i.parent || (actifs.has(i.parent) && (pending.find(p => p.id === i.parent)?.inclure ?? true)));
 }
+const natCmp = (a, b) => a.localeCompare(b, "fr", {numeric: true, sensitivity: "base"});
 function rendrePending(){
-  const box = q("#recPending"), v = visibles();
+  const box = q("#recPending"), v = visibles().sort((a, b) => ((a.parent || a.id) - (b.parent || b.id)) || (!!a.parent - !!b.parent) || natCmp(a.rel, b.rel));
   const total = v.filter(i => i.inclure);
   q("#recDeposer").disabled = !C || !total.length;
+  const docs = v.filter(i => !(i.type === "Archive zip" && i.extraire) && !(i.type === "Courriel" && pending.some(j => j.parent === i.id)));
+  const deja = docs.filter(i => i.doublon), leves = docs.filter(i => i.leve);
+  const bandeau = !pending.length ? "" : (deja.length && deja.length === docs.length)
+    ? `<div class="msg warn" style="margin:10px 0 0"><b>Cet envoi a déjà été reçu</b> (${e_([...new Set(deja.map(i => i.doublon.replace(/^déjà reçu : /, "")))].slice(0, 3).join(" · "))}). Rien à enregistrer : videz la liste.</div>`
+    : (deja.length || leves.length) ? `<div class="msg warn" style="margin:10px 0 0">${deja.length ? `${deja.length} fichier(s) déjà reçu(s) ou en double ont été décochés. ` : ""}${leves.length ? `${leves.length} fichier(s) de levé décoché(s) : déposez-les dans Gestion des levés.` : ""}</div>` : "";
   if (!pending.length){ box.innerHTML = inscription ? "" : `<p class="small muted" style="margin:10px 0 0">Aucun fichier. Un envoi = un lot de réception : le courriel et toutes ses pièces, ou tous les fichiers d'un même transfert.</p>`; return; }
   const optT = cur => TYPES.map(t => `<option ${t.t === cur ? "selected" : ""}>${e_(t.t)}</option>`).join("");
   const optD = cur => `<option value="">—</option>` + DISC.map(d => `<option value="${d.c}" ${d.c === cur ? "selected" : ""}>${d.c}</option>`).join("");
   const parType = {}; total.forEach(i => parType[i.type] = (parType[i.type] || 0) + 1);
-  box.innerHTML = `${inscription ? `<p class="msg ok" style="margin:10px 0 0">Inscription du dossier existant <b>${e_(inscription.lot)}</b> (sans recopie).</p>` : ""}
+  box.innerHTML = bandeau + `${inscription ? `<p class="msg ok" style="margin:10px 0 0">Inscription du dossier existant <b>${e_(inscription.lot)}</b> (sans recopie).</p>` : ""}
     <div class="chips" style="margin-top:10px">${Object.entries(parType).map(([t, n]) => `<span class="chip">${n} ${e_(t)}</span>`).join("")}<span class="chip">${taille(total.reduce((s, i) => s + i.taille, 0))}</span></div>
     <div class="tablewrap"><table><thead><tr><th></th><th>Fichier dans le lot</th><th>Taille</th><th>Type proposé</th><th>Disc.</th><th>Rév.</th><th>Remarque</th></tr></thead><tbody>` +
     v.map(i => `<tr data-id="${i.id}" class="${i.inclure ? "" : "exclu"} ${i.parent ? "enfant" : ""}">
@@ -1341,7 +1528,7 @@ function rendrePending(){
       <td class="ctl"><select class="ty">${optT(i.type)}</select></td>
       <td class="ctl">${typeDe(i.type).disc ? `<select class="di">${optD(i.disc)}</select>` : ""}</td>
       <td>${e_(i.rev)}</td>
-      <td class="wrap small">${i.type === "Archive zip" && !i.parent && !String(i.note || "").includes("non prise") && !String(i.note || "").includes("illisible") ? `<label class="ctl" style="font-weight:600"><input type="checkbox" class="ext" ${i.extraire ? "checked" : ""}> Extraire</label> · ` : ""}${e_(i.note || "")}${i.doublon ? ` <span style="color:var(--warn);font-weight:600">${e_(i.doublon)}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
+      <td class="wrap small">${i.type === "Archive zip" && !i.parent && !String(i.note || "").includes("non prise") && !String(i.note || "").includes("illisible") ? `<label class="ctl" style="font-weight:600"><input type="checkbox" class="ext" ${i.extraire ? "checked" : ""}> Extraire</label> · ` : ""}${e_(i.note || "")}${i.doublon ? ` <span style="color:var(--warn);font-weight:600">${e_(i.doublon)}</span>` : ""}${i.alerte ? ` <span style="color:var(--warn)">⚠ ${e_(i.alerte)}</span>` : ""}</td></tr>`).join("") + `</tbody></table></div>`;
 }
 function majLot(){
   const d = q("#recDate").value, em = propre(q("#recEmetteur").value, 20), ob = propre(q("#recObjet").value, 40);
@@ -1369,8 +1556,15 @@ async function deposer(){
   let lot = inscription ? inscription.lot : nomLot();
   try { await dirH(C.h, RECEPTION, true); } catch(e){ return msg(`Impossible de créer ${RECEPTION.join("\\")} : ${e_(e.message)}`, "bad", true); }
   if (!inscription){ let k = 2; const l0 = lot; while (await (async () => { try { await dirH(C.h, [...RECEPTION, lot]); return true; } catch { return false; } })()) lot = `${l0}_${k++}`; }
+  // Chemins Windows trop longs (limite 260) : aplatir l'arborescence interne du zip, sinon refuser AVANT d'écrire (constat 71)
+  const LIM = 250, racine = `${E.chemin || "D:\\" + "x".repeat(60)}\\${C.nom}\\${[...RECEPTION, lot].join("\\")}\\`;
+  let aplatis = 0;
+  for (const i of items) if ((racine + i.relLot).length > LIM && i.relLot.includes("/")){ i.relLot = (i.relLot.startsWith(SUPPORT + "/") ? SUPPORT + "/" : "") + nomDe(i.relLot); i.aplati = true; aplatis++; }
+  if (aplatis){ rels.clear(); for (const i of items){ let r = i.relLot, k = 2; const b0 = base(r), x0 = ext(r); while (rels.has(r.toLowerCase())) r = `${b0} (${k++})${x0}`; i.relLot = r; rels.add(r.toLowerCase()); } }
+  const longs = items.filter(i => (racine + i.relLot).length > LIM);
+  if (longs.length) return msg(`Chemin trop long pour Windows (plus de ${LIM} caractères) même à plat pour ${longs.length} fichier(s), ex. <code>${e_(racine + longs[0].relLot)}</code>. Raccourcissez l'objet du lot (nom du lot) ou le nom du fichier, puis réessayez. Rien n'a été écrit.`, "bad", true);
   const nDoub = items.filter(i => i.doublon).length;
-  if (!confirm(`Enregistrer la réception dans le contrat ${C.nom} ?\n\nLot : ${RECEPTION.join("\\")}\\${lot}\n${items.length} document(s) inscrit(s) au registre${nDoub ? ` (dont ${nDoub} déjà reçu(s) ailleurs)` : ""}.\nReçu le ${date} de ${emet}.`)) return;
+  if (!confirm(`Enregistrer la réception dans le contrat ${C.nom} ?\n\nLot : ${RECEPTION.join("\\")}\\${lot}\n${items.length} document(s) inscrit(s) au registre${nDoub ? ` (dont ${nDoub} déjà reçu(s) ailleurs)` : ""}.${aplatis ? `\n${aplatis} fichier(s) du zip placés à plat dans le lot (chemin trop long).` : ""}\nReçu le ${date} de ${emet}.`)) return;
   q("#recDeposer").disabled = true;
   const lotDir = await dirH(C.h, [...RECEPTION, lot], true);
   const [rows, ret] = [await lireRegistre(), await lireRetires()], no = prochainNo(rows, ret);
@@ -1380,21 +1574,29 @@ async function deposer(){
   try {
     for (const i of items){
       progres(`Écriture ${++n}/${items.length} : ${nomDe(i.relLot)}`, n, items.length);
-      if (!inscription) await ecrire(lotDir, i.relLot.split("/"), i.blob);
+      if (!inscription){
+        await ecrire(lotDir, i.relLot.split("/"), i.blob);
+        const ecrit = await (await fichierH(lotDir, i.relLot.split("/"))).getFile();   // contrôle : pas de fichier tronqué ou vide
+        if (ecrit.size !== i.taille) throw new Error(`« ${i.relLot} » écrit avec ${ecrit.size} octet(s) au lieu de ${i.taille}`);
+      }
       const st = aClasserParDefaut(i.type) || !auLot ? "À classer" : "Classé";
       m.documents.push({no: no(), fichier: i.relLot, taille: i.taille, type: i.type, discipline: i.disc, identifiant: i.ident, revision: i.rev, cle: i.cle, origine: i.origine,
-        statut: st, statut_fichier: "VV", destination: st === "Classé" ? [...RECEPTION, lot, ...i.relLot.split("/")].join("\\") : "", remarque: i.doublon || "", ...(st === "Classé" ? {classe_par: user, classe_le: maint()} : {})});
+        statut: st, statut_fichier: st === "Classé" ? "VV" : "", destination: st === "Classé" ? [...RECEPTION, lot, ...i.relLot.split("/")].join("\\") : "", remarque: [i.doublon, i.alerte, i.aplati ? `extrait à plat (chemin d'origine : ${i.rel})` : ""].filter(Boolean).join(" · "), ...(st === "Classé" ? {classe_par: user, classe_le: maint()} : {})});
     }
     await ecrire(lotDir, [MANIFESTE], JSON.stringify(m, null, 2));
   } catch(e){
     progres(""); q("#recDeposer").disabled = false;
+    if (!inscription && confirm(`L'enregistrement a échoué :\n${e.message}\n\nRien n'a été inscrit au registre. Supprimer le lot partiel « ${lot} » pour recommencer proprement ?`)){
+      try { await (await dirH(C.h, RECEPTION)).removeEntry(lot, {recursive: true}); await journal("Réception annulée", `${lot} – ${e.message}`);
+        return msg(`L'enregistrement a échoué (${e_(e.message)}). Le lot partiel « ${e_(lot)} » a été supprimé : rien n'a été inscrit. Corrigez la cause et recommencez.`, "bad", true); } catch {}
+    }
     return msg(`Le dépôt s'est arrêté (${e_(e.message)}). ${n - 1} fichier(s) écrit(s) dans ${e_(lot)}. Corrigez la cause, puis « Lots de réception » → « Inscrire ce dossier » pour l'inscrire tel quel, ou supprimez ce dossier et recommencez.`, "bad", true);
   }
   progres("");
   rows.push(...m.documents.map(d => ligneDe(m, d)));
   const resume = `Lot ${lot} : ${items.length} document(s) inscrit(s), ${m.documents.filter(d => d.statut === "À classer").length} à classer.`;
-  const ok = await ecrireRegistre(rows, resume);
-  await journal(inscription ? "Inscription d'un dossier existant" : "Réception", `${lot} – ${items.length} doc. – ${emet} – ${objet}`);
+  const ok = await ecrireRegistre(rows, resume, [inscription ? "Inscription d'un dossier existant" : "Réception", `${lot} – ${items.length} doc. – ${emet} – ${objet}`]);
+  m.documents.forEach(d => ajoutsSession.add(d.no));
   journalUi("#recLog", resume);
   if (aRetirerDeLaRacine.length && confirm(`Les ${aRetirerDeLaRacine.length} fichier(s) hors lot sont maintenant copiés dans ${lot}.\nLes retirer de la racine de 02_RECEPTION ?`)){
     const rec = await dirH(C.h, RECEPTION); let r = 0;
@@ -1403,6 +1605,7 @@ async function deposer(){
   }
   if (ok) msg(`${e_(resume)} <button type="button" class="btn small" data-goto-rec="registre">Voir le registre</button>`, "ok", true);
   viderDepot(); await chargerRegistre(); await rendreLots();
+  if (fileTotal > 1) suivantCourriel();
 }
 
 /* ===== Interface ===== */
@@ -1460,7 +1663,18 @@ function init(){
     rendrePending();
   });
   q("#recDeposer").onclick = deposer;
-  q("#recVider").onclick = () => { viderDepot(); msg(""); };
+  q("#recVider").onclick = () => { viderDepot(); msg(""); if (fileTotal > 1) suivantCourriel(); };
+  q("#recPending").insertAdjacentHTML("beforebegin", `<div id="recFile"></div>`);
+  window.addEventListener("beforeunload", e => { if (regEnAttente){ e.preventDefault(); e.returnValue = "Le registre n'est pas encore écrit."; } });
+  q("#recGType").innerHTML += TYPES.map(t => `<option>${e_(t.t)}</option>`).join("");
+  q("#recGDisc").innerHTML += DISC.map(d => `<option value="${d.c}">${d.c} – ${d.n}</option>`).join("");
+  // Réglage groupé sur la sélection (constats 66, 73)
+  q("#recGAppliquer").onclick = () => { const ty = q("#recGType").value, di = q("#recGDisc").value;
+    if (!selNos.size) return msg("Cochez d'abord les documents.", "warn"); if (!ty && !di) return msg("Choisissez un type ou une discipline à appliquer.", "warn");
+    for (const no of selNos){ const ed = (edits[no] ??= {}); if (ty) ed.Type = ty; if (di) ed.Discipline = di; }
+    rendreRegistre(); msg(`${ty ? `Type « ${e_(ty)} »` : ""}${ty && di ? " et " : ""}${di ? `discipline ${di}` : ""} appliqué(s) à ${selNos.size} document(s) (non enregistré avant « Classer la sélection »).`); };
+  q("#recViderSel").onclick = () => { selNos.clear(); rendreRegistre(); };
+  q("#recTri").onchange = rendreRegistre;
   // registre
   ["recFStatut", "recFType", "recFDisc", "recFVigueur"].forEach(id => q("#" + id).onchange = rendreRegistre);
   q("#recFTexte").oninput = rendreRegistre;
@@ -1469,15 +1683,14 @@ function init(){
   q("#recCopierRegistre").onclick = () => C && copier(complet(REGISTRE));
   q("#recClasser").onclick = classerSelection;
   q("#recTable").addEventListener("change", ev => {
-    if (ev.target.id === "recTout"){ document.querySelectorAll("#recTable .sel").forEach(x => x.checked = ev.target.checked); return majSelection(); }
-    if (ev.target.classList.contains("sel")) return majSelection();
+    if (ev.target.id === "recTout"){ document.querySelectorAll("#recTable .sel").forEach(x => { x.checked = ev.target.checked; const no = x.closest("tr").dataset.no; ev.target.checked ? selNos.add(no) : selNos.delete(no); }); return majSelection(); }
+    if (ev.target.classList.contains("sel")){ const no = ev.target.closest("tr").dataset.no; ev.target.checked ? selNos.add(no) : selNos.delete(no); return majSelection(); }
     const k = ev.target.dataset.k; if (!k) return;
     const no = ev.target.closest("tr").dataset.no, ed = (edits[no] ??= {});
     ed[k] = (k === "Type" || k === "Discipline") ? ev.target.value : ev.target.value.trim().toUpperCase();
     // un identifiant NDA-001 saisi devient la clé de comparaison des révisions (sans le champ REV)
     if (k === "Identifiant"){ const m = ed.Identifiant.match(RE_NDA); if (m){ ed.Cle = m[1]; ed.Revision = ed.Revision || m[2]; } else delete ed.Cle; }
-    const sel = [...document.querySelectorAll("#recTable .sel:checked")].map(x => x.closest("tr").dataset.no);
-    rendreRegistre(); document.querySelectorAll("#recTable tr[data-no]").forEach(tr => { if (sel.includes(tr.dataset.no)) { const c = tr.querySelector(".sel"); if (c) c.checked = true; } }); majSelection();
+    rendreRegistre();
   });
   q("#recTable").addEventListener("click", ev => {
     const b = ev.target.closest("[data-a]"); if (!b) return; const r = REG.find(x => x.No === b.closest("tr").dataset.no); if (!r) return;
