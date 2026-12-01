@@ -294,7 +294,7 @@ function qrSvg(url){
    Aucune donnée privée dans ce code : chemins, adresses SharePoint et noms sont lus dans reference.json et dans le dossier du contrat. */
 (() => {
 "use strict";
-const VERSION = "0.1", VDATE = "2026-11-12";
+const VERSION = "0.2", VDATE = "2026-12-01";
 
 /* --- Paramètres (cahier §5) --- */
 const REGISTRE = ["08_PARTAGE", "REGISTRE_DOCUMENTS.csv"];               // registre M-003 (lecture seule ici)
@@ -315,7 +315,7 @@ const CHG = {
   REPROMU:  {e: "🟠", lib: "REPROMU",  css: "warn", s: 6},
   RETIRE:   {e: "⚪", lib: "RETIRÉ",   css: "off",  s: 7}
 };
-const CATS = ["PLAN", "IMPLANTATION", "STATIONS", "DMT", "DEVIS", "RAPPORT", "CORRESPONDANCE", "DOCUMENT"];
+const CATS = ["PLAN", "MODELE_3D", "IMPLANTATION", "STATIONS", "DMT", "DEVIS", "RAPPORT", "CORRESPONDANCE", "DOCUMENT"];
 const RE_CONTRAT = /^(AN-\d{2}-\d{3}|MA-\d{2}-\d{3,4})(?=$|[_ ])/i;
 const IGNORER = ["thumbs.db", ".ds_store", "desktop.ini"];
 
@@ -429,6 +429,7 @@ async function brancher(h){
   if (E.ref?.chemins){ lsSet("m003.chemins", JSON.stringify(E.ref.chemins)); E.chemin = (E.ref.chemins[cleEntite()] || E.chemin).replace(/\\+$/, ""); }
   // Adresse SharePoint du dossier des contrats. En rodage : clé AN_RODAGE / MA_RODAGE si elle existe (pour tester au téléphone).
   E.sp = String((E.rodage ? E.ref?.sharepoint?.[cleEntite()] : E.ref?.sharepoint?.[E.cle]) || "").replace(/\/+$/, "");
+  if (E.sp && h && new RegExp("/" + h.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "( |%20)") + "$", "i").test(E.sp)) E.sp = E.sp.slice(0, E.sp.lastIndexOf("/"));   // adresse qui finit déjà par le dossier choisi
   if (E.sp && !/%[0-9A-F]{2}/i.test(E.sp)) E.sp = encodeURI(E.sp);   // espaces et accents de l'adresse de base
   Object.assign(FORMATS, E.ref?.formats_consultation || {});
   afficherChemin("ok");
@@ -459,6 +460,7 @@ function categorie(r){
     case "Plan PDF": case "Plan DWG/DXF": return "PLAN";
     case "DMT": return "DMT";
     case "Courriel": return "CORRESPONDANCE";
+    case "Modèle 3D": return "MODELE_3D";
     case "Document divers": { const n = sansAccent(r.Fichier + " " + r.Objet).toUpperCase();
       return /DEVIS/.test(n) ? "DEVIS" : /RAPPORT/.test(n) ? "RAPPORT" : /CORRESPOND|LETTRE|AVIS/.test(n) ? "CORRESPONDANCE" : "DOCUMENT"; }
     default: return null;   // implantation et stations : lus dans leurs dossiers (M-006); photos, 3D, soutien, zip : non listés
@@ -474,14 +476,17 @@ async function construire(){
   let reg = [];
   try { const t = await lireTexte(C.h, REGISTRE); if (t) reg = csvLire(t); }
   catch(e){ alertes.push(`Registre illisible (${REGISTRE.join("\\")}) : ${e.message}`); }
+  const nonClasses = reg.filter(r => r.Statut === "À classer");
   for (const r of reg){
     if (r.Statut !== "Classé" || r.Statut_fichier !== "VV") continue;
     const cat = categorie(r); if (!cat) continue;
+    // Document divers / courriel classé d'office à la réception (même minute que le dépôt) : pas montré aux arpenteurs (constat 74)
+    if (["Document divers", "Courriel"].includes(r.Type) && String(r.Date_Classement || "").slice(0, 16) === String(r.Date_Depot || "").slice(0, 16)) continue;
     const parts = String(r.Destination || "").split("\\").filter(Boolean); if (!parts.length) continue;
     let f; try { f = await (await fichierH(C.h, parts)).getFile(); }
     catch { alertes.push(`${r.No} « ${parts.at(-1)} » : inscrit au registre mais introuvable (${parts.join("\\")}).`); continue; }
     docs.push({src: "R", no: r.No, cat, disc: DISC[r.Discipline] || "", fmt: formatDe(parts.at(-1)), nom: parts.at(-1), rev: r.Revision || "",
-      date: String(r.Date_Classement || r.Date_Reception || "").slice(0, 16) || fmtDate(f.lastModified), m: f.lastModified, t: f.size,
+      date: String(r.Date_Reception || r.Date_Classement || "").slice(0, 16) || fmtDate(f.lastModified), dc: String(r.Date_Classement || "").slice(0, 16), remplace: r.Remplace || "", m: f.lastModified, t: f.size,
       chemin: parts.join("\\"), cle: `R|${parts.slice(0, -1).join("\\")}|${r.Cle || cleNom(parts.at(-1))}`});
   }
   for (const s of DOSSIERS){
@@ -494,14 +499,16 @@ async function construire(){
   }
   const vus = new Set(), uniques = docs.filter(d => !vus.has(d.chemin.toUpperCase()) && vus.add(d.chemin.toUpperCase()));
   uniques.sort((a, b) => b.date.localeCompare(a.date) || a.nom.localeCompare(b.nom, "fr"));
-  return {docs: uniques, alertes};
+  const plusAncien = nonClasses.map(r => r.Date_Reception).filter(Boolean).sort()[0] || "";
+  return {docs: uniques, alertes, nonClasses: nonClasses.length, plusAncien};
 }
 
 /* --- Comparaison avec la dernière liste publiée : NOUVEAU, REMPLACE, REPROMU, RETIRÉ --- */
 const libDoc = d => `${d.nom}${d.rev ? ` rév. ${d.rev}` : ""}`;
-const libCat = d => d.cat === "PLAN" ? `plan${d.disc ? " " + d.disc.toLowerCase() : ""}` : d.cat === "IMPLANTATION" ? "fichier d'implantation" : d.cat === "STATIONS" ? "fichier de stations" : d.cat.toLowerCase();
+const libCat = d => d.cat === "PLAN" ? `plan${d.disc ? " " + d.disc.toLowerCase() : ""}` : d.cat === "IMPLANTATION" ? "fichier d'implantation" : d.cat === "STATIONS" ? "fichier de stations" : d.cat === "MODELE_3D" ? "modèle 3D" : d.cat.toLowerCase();
 function comparer(prec, cour, quand){
-  if (!prec) return [];
+  if (!prec) return cour.filter(d => (d.dc || d.date) >= limite()).map(d => ({date: quand, type: d.remplace ? "REMPLACE" : "NOUVEAU", cat: d.cat, disc: d.disc || "", chemin: d.chemin, nom: d.nom,
+    detail: d.remplace ? `${libDoc(d)} remplace ${d.remplace}` : `${libDoc(d)} — ${libCat(d)} (première liste : classé depuis moins de ${JOURS_CHANGEMENTS} jours)`}));
   const P = new Map(prec.documents.map(d => [d.chemin.toUpperCase(), d])), K = new Map(cour.map(d => [d.chemin.toUpperCase(), d]));
   const deja = new Set((prec.vus || []).map(c => c.toUpperCase()));
   const ajoutes = cour.filter(d => !P.has(d.chemin.toUpperCase())), retires = prec.documents.filter(d => !K.has(d.chemin.toUpperCase()));
@@ -515,6 +522,7 @@ function comparer(prec, cour, quand){
     const r = retires.find(x => !pris.has(x) && x.cle === a.cle);
     const repromu = deja.has(a.chemin.toUpperCase());
     if (r){ pris.add(r); ch(repromu ? "REPROMU" : "REMPLACE", a, repromu ? `${libDoc(a)} redevient la version valide (remplace ${libDoc(r)})` : `${libDoc(a)} remplace ${libDoc(r)}`); }
+    else if (!repromu && a.remplace) ch("REMPLACE", a, `${libDoc(a)} remplace ${a.remplace}`);
     else ch(repromu ? "REPROMU" : "NOUVEAU", a, repromu ? `${libDoc(a)} redevient la version valide` : `${libDoc(a)} — ${libCat(a)} ajouté`);
   }
   for (const r of retires) if (!pris.has(r)) ch("RETIRE", r, `${libDoc(r)} retiré, sans remplaçant`);
@@ -529,7 +537,7 @@ function repereDe(doc, liste){   // dernier changement visible pour ce document
 async function charger(){
   msg(""); q("#docTable").innerHTML = `<tr><td class="empty">Lecture du registre et des dossiers…</td></tr>`;
   try {
-    const r = await construire(); DOCS = r.docs; ALERTES = r.alertes;
+    const r = await construire(); DOCS = r.docs; ALERTES = r.alertes; NONCL = {n: r.nonClasses || 0, depuis: r.plusAncien || ""};
     const t = await lireTexte(C.h, ETAT(C.num)); PUB = t ? JSON.parse(t) : null;
     ATTENTE = comparer(PUB, DOCS, maint().slice(0, 16));
   } catch(e){ msg(`Lecture impossible : ${e_(e.message)}`, "bad", true); }
@@ -547,6 +555,7 @@ function remplirFiltres(){
   s.innerHTML = `<option value="">Tous les documents</option><option value="*">Seulement ce qui a changé</option>` + Object.entries(CHG).filter(([k]) => k !== "RETIRE").map(([k, c]) => `<option value="${k}">${c.e} ${c.lib}</option>`).join("");
   s.value = cur;
 }
+let NONCL = {n: 0, depuis: ""};   // documents reçus non classés (constat 78)
 const tousChangements = () => [...ATTENTE.map(c => ({...c, attente: true})), ...(PUB?.changements || [])];
 function rendre(){
   const tb = q("#docTable");
@@ -565,8 +574,8 @@ function rendre(){
         <ul class="chgs">${ATTENTE.slice(0, 8).map(c => `<li>${CHG[c.type].e} ${e_(c.detail)}</li>`).join("")}${ATTENTE.length > 8 ? `<li>… et ${ATTENTE.length - 8} autre(s)</li>` : ""}</ul>
         <button type="button" class="btn go small" data-a="maj">Mettre à jour la liste de consultation</button></div>`
     : `<div class="msg ok">La liste de consultation est à jour (${e_(PUB.genere_le)}${PUB.genere_par ? `, ${e_(PUB.genere_par)}` : ""}).</div>`;
-  q("#docAlertes").innerHTML = ALERTES.length ? `<div class="msg warn"><b>À vérifier</b><ul class="chgs">${ALERTES.map(a => `<li>${e_(a)}</li>`).join("")}</ul></div>` : "";
-  tb.innerHTML = `<thead><tr><th>Changement</th><th>Date</th><th>Catégorie</th><th>Discipline</th><th>Format</th><th>Document</th><th>Rév.</th><th>Dossier</th><th></th></tr></thead><tbody>` +
+  q("#docAlertes").innerHTML = (NONCL.n ? `<div class="msg warn"><b>${NONCL.n} document(s) reçu(s) non classé(s)</b>${NONCL.depuis ? ` (le plus ancien reçu le ${e_(NONCL.depuis)})` : ""} : ils n'apparaissent pas ici ni dans la liste des arpenteurs. <a class="btn small" href="/admin/#reception">Réception des documents ›</a></div>` : "") + (ALERTES.length ? `<div class="msg warn"><b>À vérifier</b><ul class="chgs">${ALERTES.map(a => `<li>${e_(a)}</li>`).join("")}</ul></div>` : "");
+  tb.innerHTML = `<thead><tr><th>Changement</th><th>Reçu le</th><th>Catégorie</th><th>Discipline</th><th>Format</th><th>Document</th><th>Rév.</th><th>Dossier</th><th></th></tr></thead><tbody>` +
     (rows.length ? rows.map(({d, c}) => `<tr data-ch="${e_(d.chemin)}">
       <td>${c ? `<span class="state ${CHG[c.type].css}" title="${e_(c.detail)} · ${e_(c.date)}${c.attente ? " · pas encore dans la liste" : ""}">${CHG[c.type].e} ${CHG[c.type].lib}${c.attente ? " *" : ""}</span>` : ""}</td>
       <td>${e_(d.date)}</td><td>${e_(d.cat)}</td><td>${e_(d.disc)}</td><td>${e_(d.fmt)}</td>
@@ -671,15 +680,16 @@ function lienDoc(chemin){ return urlSp(chemin) || urlFichier(chemin); }
 function produireListe(quand, auteur, changements){
   const lim = limite(), vis = changements.filter(c => c.date >= lim).sort((a, b) => b.date.localeCompare(a.date));
   const resp = responsable();
-  const sous = `Liste du ${quand} · ${DOCS.length} document(s) en vigueur · mise à jour par ${auteur || "—"}${resp ? ` · responsable des registres : ${resp}` : ""} · le plus récent en premier · filtres : flèches des en-têtes`;
+  const sous = `Liste du ${quand} · ${DOCS.length} document(s) en vigueur${NONCL.n ? ` · ⚠ ${NONCL.n} document(s) reçu(s) pas encore classé(s)${NONCL.depuis ? ` (depuis le ${NONCL.depuis})` : ""}` : ""} · mise à jour par ${auteur || "—"}${resp ? ` · responsable des registres : ${resp}` : ""} · le plus récent en premier · filtres : flèches des en-têtes`;
+  // Ordre pensé pour le téléphone (constat 81) : le lien Document d'abord, large
   const enVigueur = DOCS.map(d => { const c = repereDe(d, vis); return [
-    c ? {v: `${CHG[c.type].e} ${CHG[c.type].lib}`, s: CHG[c.type].s} : "", d.cat, d.disc, d.fmt, {v: d.nom, lien: lienDoc(d.chemin)}, d.rev, d.date, c ? c.detail : "", d.chemin.split("\\").slice(0, -1).join("\\")]; });
+    {v: d.nom, lien: lienDoc(d.chemin)}, d.cat, d.disc, d.fmt, d.date, d.rev, c ? {v: `${CHG[c.type].e} ${CHG[c.type].lib}`, s: CHG[c.type].s} : "", c ? c.detail : "", d.chemin.split("\\").slice(0, -1).join("\\")]; });
   const chg = vis.map(c => { const d = DOCS.find(x => x.chemin.toUpperCase() === c.chemin.toUpperCase());
     return [c.date, {v: `${CHG[c.type].e} ${CHG[c.type].lib}`, s: CHG[c.type].s}, c.cat, c.disc || "", d ? {v: c.detail, lien: lienDoc(d.chemin)} : c.detail]; });
   const titre = `Documentation du contrat — ${C.nom}`;
   return classeurXlsx([
     {nom: "En vigueur", titre, sous, lignes: enVigueur,
-     cols: [{h: "Changement", w: 15}, {h: "Categorie", w: 16}, {h: "Discipline", w: 14}, {h: "Format", w: 9}, {h: "Document", w: 48}, {h: "Revision", w: 9}, {h: "Date", w: 17}, {h: "Detail_changement", w: 52}, {h: "Dossier", w: 40}]},
+     cols: [{h: "Document", w: 60}, {h: "Categorie", w: 16}, {h: "Discipline", w: 14}, {h: "Format", w: 9}, {h: "Recu_le", w: 12}, {h: "Revision", w: 9}, {h: "Changement", w: 15}, {h: "Detail_changement", w: 52}, {h: "Dossier", w: 40}]},
     {nom: "Changements", titre, sous: `Changements des ${JOURS_CHANGEMENTS} derniers jours, le plus récent en premier · liste du ${quand}`, lignes: chg.length ? chg : [["", "", "", "", `Aucun changement depuis ${JOURS_CHANGEMENTS} jours.`]],
      cols: [{h: "Date", w: 17}, {h: "Changement", w: 15}, {h: "Categorie", w: 16}, {h: "Discipline", w: 14}, {h: "Detail", w: 70}]}
   ]);
@@ -690,6 +700,7 @@ async function mettreAJour(){
   const resp = responsable();
   if (resp && sansAccent(resp).toUpperCase() !== sansAccent(user).toUpperCase()
       && !confirm(`Le responsable des registres de ${C.num} est ${resp}.\nVous êtes inscrit comme ${user}. Mettre à jour la liste quand même ?`)) return;
+  if (!E.sp) return msg(`Adresse SharePoint manquante pour <b>${e_(libEntite())}</b> (clé <code>sharepoint.${e_(E.rodage ? cleEntite() : E.cle)}</code>). Sans elle, les liens de la liste pointeraient vers le disque de cet ordinateur (file://) et ne s'ouvriraient pas au téléphone. Inscrivez-la dans <a href="/admin/">Administration</a> › Tables de référence › Adresses SharePoint, puis rechargez. Rien n'a été écrit.`, "bad", true);
   await charger();   // relit le registre et les dossiers juste avant d'écrire
   const quand = maint().slice(0, 16), nouveaux = comparer(PUB, DOCS, quand);
   const hist = [...nouveaux, ...(PUB?.changements || [])].slice(0, 1000);
