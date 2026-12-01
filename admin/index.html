@@ -445,7 +445,8 @@ const horo = () => { const d = new Date(); return `${auj()} ${pad(d.getHours())}
 const norm = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]+/g, " ").trim();
 const titre = s => String(s || "").toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 function log(el, t){ const d = $(el); d.textContent += `${horo().slice(11)}  ${t}\n`; d.scrollTop = d.scrollHeight; }
-function showMsg(t, k = "bad"){ $("#globalMsg").innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ""; }
+const voirMsg = el => { const d = el?.firstElementChild; if (!d) return; const r = d.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) d.scrollIntoView({behavior: "smooth", block: "center"}); };   // message toujours visible (constat 106)
+function showMsg(t, k = "bad"){ $("#globalMsg").innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ""; voirMsg($("#globalMsg")); }
 
 /* ===== Dossier (même autorisation que la Gestion des levés) ===== */
 let root = null, ref = null;
@@ -806,7 +807,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const verrouille = e => /NoModificationAllowed|InvalidModification|InvalidState|being used|another process|verrou/i.test(`${e?.name} ${e?.message}`);
 function msg(html, kind = "ok", keep = false){
   // Le message reste affiché jusqu'à la prochaine action ou jusqu'à « × » (constat 97)
-  q("#recMsg").innerHTML = html ? `<div class="msg ${kind}"><button type="button" class="fermer" title="Fermer" onclick="this.parentNode.remove()">×</button>${html}</div>` : "";
+  q("#recMsg").innerHTML = html ? `<div class="msg ${kind}"><button type="button" class="fermer" title="Fermer" onclick="this.parentNode.remove()">×</button>${html}</div>` : ""; voirMsg(q("#recMsg"));
 }
 function journalUi(id, t){ const d = q(id); d.textContent += `${maint().slice(11)}  ${t}\n`; d.scrollTop = d.scrollHeight; }
 
@@ -1510,8 +1511,10 @@ function rendrePending(){
   const total = v.filter(i => i.inclure);
   q("#recDeposer").disabled = !C || !total.length;
   const docs = v.filter(i => !(i.type === "Archive zip" && i.extraire) && !(i.type === "Courriel" && pending.some(j => j.parent === i.id)));
-  const deja = docs.filter(i => i.doublon), leves = docs.filter(i => i.leve);
-  const bandeau = !pending.length ? "" : (deja.length && deja.length === docs.length)
+  const tops = pending.filter(i => !i.parent);
+  const deja = v.filter(i => i.doublon), leves = docs.filter(i => i.leve);
+  // Envoi entièrement déjà reçu : tous les éléments déposés (courriel compris) sont des doublons (constat 69)
+  const bandeau = !pending.length ? "" : ((tops.length && tops.every(i => i.doublon)) || (deja.length && deja.length === docs.length))
     ? `<div class="msg warn" style="margin:10px 0 0"><b>Cet envoi a déjà été reçu</b> (${e_([...new Set(deja.map(i => i.doublon.replace(/^déjà reçu : /, "")))].slice(0, 3).join(" · "))}). Rien à enregistrer : videz la liste.</div>`
     : (deja.length || leves.length) ? `<div class="msg warn" style="margin:10px 0 0">${deja.length ? `${deja.length} fichier(s) déjà reçu(s) ou en double ont été décochés. ` : ""}${leves.length ? `${leves.length} fichier(s) de levé décoché(s) : déposez-les dans Gestion des levés.` : ""}</div>` : "";
   if (!pending.length){ box.innerHTML = inscription ? "" : `<p class="small muted" style="margin:10px 0 0">Aucun fichier. Un envoi = un lot de réception : le courriel et toutes ses pièces, ou tous les fichiers d'un même transfert.</p>`; return; }
