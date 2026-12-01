@@ -331,8 +331,9 @@ const sansAccent = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f
 const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const verrouille = e => /NoModificationAllowed|InvalidModification|InvalidState|being used|another process|verrou/i.test(`${e?.name} ${e?.message}`);
+const voirMsg = el => { const d = el?.firstElementChild; if (!d) return; const r = d.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) d.scrollIntoView({behavior: "smooth", block: "center"}); };   // message toujours visible (constat 106)
 function msg(html, kind = "ok", keep = false){
-  q("#docMsg").innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : "";
+  q("#docMsg").innerHTML = html ? `<div class="msg ${kind}">${html}</div>` : ""; voirMsg(q("#docMsg"));
   clearTimeout(msg.t); if (html && kind === "ok" && !keep) msg.t = setTimeout(() => { q("#docMsg").innerHTML = ""; }, 7000);
 }
 const idb = {   // même base que la Gestion des levés et M-003 : les dossiers connectés sont partagés
@@ -480,8 +481,8 @@ async function construire(){
   for (const r of reg){
     if (r.Statut !== "Classé" || r.Statut_fichier !== "VV") continue;
     const cat = categorie(r); if (!cat) continue;
-    // Document divers / courriel classé d'office à la réception (même minute que le dépôt) : pas montré aux arpenteurs (constat 74)
-    if (["Document divers", "Courriel"].includes(r.Type) && String(r.Date_Classement || "").slice(0, 16) === String(r.Date_Depot || "").slice(0, 16)) continue;
+    // Document divers classé d'office à la réception (même minute que le dépôt) : pas montré aux arpenteurs (constat 74)
+    if (r.Type === "Document divers" && String(r.Date_Classement || "").slice(0, 16) === String(r.Date_Depot || "").slice(0, 16)) continue;
     const parts = String(r.Destination || "").split("\\").filter(Boolean); if (!parts.length) continue;
     let f; try { f = await (await fichierH(C.h, parts)).getFile(); }
     catch { alertes.push(`${r.No} « ${parts.at(-1)} » : inscrit au registre mais introuvable (${parts.join("\\")}).`); continue; }
