@@ -110,6 +110,7 @@ td.ed.modif input,td.ed.modif select{border-color:var(--accent);background:var(-
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 footer{margin-top:22px;color:var(--muted);font-size:.85rem}
+#racine[readonly]{background:#e9eef0;color:#555;cursor:not-allowed}
 </style>
 <style id="an-retour-style">/* Bouton standard de retour à la boîte à outils Arpent-Nord (an-retour) */
 .an-retour{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;border:1.5px solid #0b6e69;color:#0b6e69;background:#fff;font:600 14px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-decoration:none;white-space:nowrap;flex:none;margin:0 10px 0 0}
@@ -375,7 +376,8 @@ const nowIso = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.
 const stamp = () => { const d = new Date(); return `${String(d.getFullYear()).slice(2)}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`; };
 const clean = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9-]+/g, "_").replace(/^_+|_+$/g, "");
 function log(el, txt){ const d = $(el); d.textContent += `${nowIso().slice(11)}  ${txt}\n`; d.scrollTop = d.scrollHeight; }
-function showMsg(txt, kind="bad"){ $("#globalMsg").innerHTML = txt ? `<div class="msg ${kind}">${txt}</div>` : ""; }
+const voirMsg = el => { const d = el?.firstElementChild; if (!d) return; const r = d.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) d.scrollIntoView({behavior: "smooth", block: "center"}); };   // message toujours visible (constat 106)
+function showMsg(txt, kind="bad"){ $("#globalMsg").innerHTML = txt ? `<div class="msg ${kind}">${txt}</div>` : ""; voirMsg($("#globalMsg")); }
 
 /* ===== Accès aux fichiers ===== */
 async function dir(parent, parts, create=false){
