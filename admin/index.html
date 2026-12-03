@@ -209,6 +209,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
   <button role="tab" data-tab="accueil" aria-selected="true">Accueil</button>
   <button role="tab" data-tab="codes" aria-selected="false">Codes arpenteurs</button>
   <button role="tab" data-tab="tables" aria-selected="false">Tables de référence</button>
+  <button role="tab" data-tab="contrats" aria-selected="false">Contrats</button>
   <button role="tab" data-tab="creation" aria-selected="false">Contrat de test</button>
   <button role="tab" data-tab="reception" aria-selected="false">Réception des documents<span class="count" id="cntRec" title="Documents à classer (contrat choisi)"></span></button>
 </nav>
@@ -219,10 +220,49 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
     <div class="adm-card"><h3>Codes arpenteurs</h3><p>Importer les listes d'employés de Monday, détecter les problèmes de codes, proposer le prochain code libre et mettre à jour le fichier de référence.</p><button class="btn go" data-go="codes">Ouvrir</button></div>
     <div class="adm-card"><h3>Tables de référence</h3><p>Natures de levé (NAT), extensions des données brutes et adresses SharePoint utilisées pour valider et classer les levés.</p><button class="btn go" data-go="tables">Ouvrir</button></div>
     <div class="adm-card"><h3>Contrat de test (rodage)</h3><p>Créer dans 99_EN RODAGE un dossier de contrat nommé selon NDA-001 (NUMÉRO - CLIENT - SITE) avec l'arborescence complète, pour les essais.</p><button class="btn go" data-go="creation">Ouvrir</button></div>
+    <div class="adm-card"><h3>Contrats</h3><p>Fiche de chaque contrat : statut et nomenclature du client (ex. REM : noms de levés gardés au chantier, renommés NDA-001 au classement). Alimente la liste « contrats » de reference.json lue par Collecte GNSS.</p><button class="btn go" data-go="contrats">Ouvrir</button></div>
     <div class="adm-card"><h3>Activation des contrats</h3><p>Valider l'arborescence d'un contrat créé par l'administration et déclarer ses secteurs (numéro de contrat ou WBS).</p><a class="btn go" href="/gestion-leves/#contrats">Ouvrir</a></div>
     <div class="adm-card"><h3>Bilan des contrats</h3><p>Vue d'ensemble, en lecture seule, de tous les dossiers de contrats : arborescence, levés en attente, index existants, conflits de secteur.</p><a class="btn go" href="/gestion-leves/#bilan">Ouvrir</a></div>
     <div class="adm-card"><h3>Réception des documents (M-003)</h3><p>Recevoir les envois du client (courriels, plans PDF/DWG, zip, DMT), tenir le registre des documents reçus du contrat, classer selon NDA-001 et signaler les révisions.</p><button class="btn go" data-go="reception">Ouvrir</button></div>
     <div class="adm-card"><h3>Catalogue des répertoires</h3><p>Dossiers spécifiques aux projets (04_CLOUD à 11_TRACK…), leur utilisation et leur promotion dans la norme.</p><span class="state warn" style="align-self:flex-start">À venir</span></div>
+  </div>
+</section>
+
+<!-- CONTRATS (fiche du contrat : nomenclature du client; affectations à venir) -->
+<section data-panel="contrats" hidden>
+  <div class="panel">
+    <h2>Contrats</h2>
+    <p class="small muted" style="margin-top:0">Fiche de chaque contrat du dossier choisi. Écrit dans <code>11_ADMIN\CONTRAT_INFO.json</code> du contrat (source de vérité) et dans la liste <code>contrats</code> de <code>reference.json</code>, lue par Collecte GNSS. L'activation et les secteurs se font encore dans <a href="/gestion-leves/#contrats">Gestion des levés → Contrats</a>.</p>
+    <div id="admContrats" class="small"></div>
+  </div>
+  <div class="panel" id="ficheContrat" hidden>
+    <h2 id="fcTitre">Fiche du contrat</h2>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div class="field"><label for="fcStatut">Statut</label><select id="fcStatut"><option value="actif">Actif</option><option value="inactif">Inactif</option><option value="fermé">Fermé</option><option value="archivé">Archivé</option></select></div>
+      <span class="small muted" id="fcInfo"></span>
+    </div>
+    <h3 style="margin-top:16px">Nomenclature du client</h3>
+    <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fcNomOn"> Ce contrat utilise les noms de levés du client (ex. REM). Gestion des levés les reconnaît au dépôt et les renomme NDA-001 à la répartition.</label>
+    <div id="fcNom" hidden>
+      <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+        <div class="field"><label for="fcProfil">Nom du profil</label><input id="fcProfil" size="10" placeholder="REM"></div>
+        <div class="field"><label for="fcPrefixe">Préfixe d'archivage</label><input id="fcPrefixe" size="4" maxlength="3" placeholder="R"></div>
+        <div class="field" style="flex:1;min-width:280px"><label for="fcGabarit">Gabarit du nom (champ et longueur)</label><input id="fcGabarit" style="width:100%" placeholder="date 6 · antenne 1 · secteur 2 · type 1 · nature 3 · ss 2"></div>
+      </div>
+      <p class="small muted">Collez les tables depuis Excel (une ligne par élément, colonnes séparées par des tabulations). Le secteur d'archivage NDA = préfixe + antenne + secteur (4 caractères, ex. R + D + SJ = RDSJ).</p>
+      <div class="field"><label for="fcAnt">Antennes et secteurs : antenne · nom de l'antenne · secteur · description · utilisé (O/N)</label><textarea id="fcAnt" rows="8" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="D&#9;Deux-Montagnes&#9;SJ&#9;Ste-Dorothée&#9;O"></textarea></div>
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <div class="field" style="flex:1;min-width:260px"><label for="fcTypes">Types : code · description · type NDA (1 à 7)</label><textarea id="fcTypes" rows="5" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="5&#9;Implantation&#9;2"></textarea></div>
+        <div class="field" style="flex:1;min-width:260px"><label for="fcNats">Natures : code · description · nature NDA (table NAT)</label><textarea id="fcNats" rows="5" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="RC1&#9;Travaux civils&#9;INF"></textarea></div>
+      </div>
+    </div>
+    <div class="row" style="gap:8px;margin-top:12px">
+      <button class="btn" id="fcVerifier">Vérifier</button>
+      <button class="btn go" id="fcEnregistrer">Enregistrer la fiche</button>
+      <button class="btn" id="fcFermer">Fermer</button>
+    </div>
+    <div id="fcMsg" class="small" style="margin-top:8px"></div>
+    <div class="log" id="contratsLog"></div>
   </div>
 </section>
 
@@ -424,7 +464,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
   </div>
 </section>
 
-<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.10 (2026-12-01) · Réception des documents M-003 v0.2.</footer>
+<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.11 (2026-12-03) · Réception des documents M-003 v0.2.</footer>
 </main>
 
 <script>
@@ -480,6 +520,7 @@ async function useRoot(h){
   majHint();
   $("#btnTables").disabled = false; chargerTables(); if (monday.length) analyser(); majCreation();
   window.M003?.refCharge?.();
+  if (!$('[data-panel="contrats"]').hidden) chargerContratsAdm();
 }
 /* Initialiser un nouveau dossier de contrats (constat 23) : sans création manuelle */
 async function initialiser(h){
@@ -687,7 +728,7 @@ async function enregistrerTables(){
 }
 
 /* ===== Interface ===== */
-function ouvrir(tab){ if (tab === "creation") setTimeout(majCreation); if (tab === "reception") setTimeout(() => window.M003?.ouvert()); document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === tab)); document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== tab); }
+function ouvrir(tab){ if (tab === "creation") setTimeout(majCreation); if (tab === "contrats") setTimeout(chargerContratsAdm); if (tab === "reception") setTimeout(() => window.M003?.ouvert()); document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === tab)); document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== tab); }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => ouvrir(b.dataset.tab));
 document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => ouvrir(b.dataset.go));
 
@@ -734,6 +775,119 @@ async function creerContrat(){
   } catch(e){ log("#creationLog", `Échec : ${e.message}`); }
   majCreation();
 }
+/* ===== Contrats : fiche du contrat (nomenclature du client) — transfert du 2026-12-03, étape 3 ===== */
+const INFO = ["11_ADMIN", "CONTRAT_INFO.json"];
+const TYPES_NDA = {"1":"Levé","2":"Implantation","3":"Quantité","4":"TQC","5":"Contrôle","6":"Relevé conjoint","7":"Tiers"};
+const GAB_DEF = [["date",6],["antenne",1],["secteur",2],["type",1],["nature",3],["ss",2]];
+let admC = [], ficheC = null;
+async function lireJson(d, parts){ try { let x = d; for (const p of parts.slice(0, -1)) x = await x.getDirectoryHandle(p); return JSON.parse(await (await (await x.getFileHandle(parts.at(-1))).getFile()).text()); } catch { return null; } }
+async function ecrireJson(d, parts, obj){ let x = d; for (const p of parts.slice(0, -1)) x = await x.getDirectoryHandle(p, {create:true}); const w = await (await x.getFileHandle(parts.at(-1), {create:true})).createWritable(); await w.write(JSON.stringify(obj, null, 2)); await w.close(); }
+const secteursArch = n => (n?.antennes || []).flatMap(a => (a.secteurs || []).map(s => String(n.prefixe_archive || "").toUpperCase() + String(a.code).toUpperCase() + String(s.code).toUpperCase()));
+async function chargerContratsAdm(){
+  const box = $("#admContrats"); if (!box) return;
+  if (!root){ box.innerHTML = "Choisissez d'abord le dossier des contrats (en haut de la page)."; return; }
+  admC = [];
+  for await (const [n, h] of root.entries()){ const m = h.kind === "directory" && n.match(RE_CONTRAT); if (m) admC.push({nom:n, numero:m[1].toUpperCase(), h, info: await lireJson(h, INFO)}); }
+  admC.sort((a, b) => a.nom.localeCompare(b.nom));
+  box.innerHTML = admC.length ? `<div class="tablewrap"><table><thead><tr><th>Contrat</th><th>Statut</th><th>Activation (Gestion des levés)</th><th>Nomenclature du client</th><th>Affectations</th><th></th></tr></thead><tbody>${admC.map((c, i) => `<tr>
+    <td><b>${esc(c.numero)}</b> ${esc(c.nom.slice(c.numero.length).replace(/^[ _-]+/, ""))}</td>
+    <td>${esc(c.info?.statut || (c.info ? "actif" : "—"))}</td>
+    <td>${c.info?.active ? `Activé · ${c.info.mode_secteur === "wbs" ? `WBS, ${(c.info.secteurs || []).length} secteur(s)` : "n° de contrat"}` : `<span style="color:var(--warn)">Non activé</span>`}</td>
+    <td>${c.info?.nomenclature ? `${esc(c.info.nomenclature.nom || "client")} · ${secteursArch(c.info.nomenclature).length} secteurs` : "—"}</td>
+    <td>${(c.info?.affectations || []).length ? `${c.info.affectations.length} période(s)` : "—"}</td>
+    <td><button class="btn small" data-fiche="${i}">Ouvrir la fiche</button></td></tr>`).join("")}</tbody></table></div>
+    <p class="small muted">La liste <code>contrats</code> de reference.json est réécrite à chaque enregistrement d'une fiche (contrats activés, statut actif). <button class="btn small" id="btnRefContrats">Réécrire maintenant</button></p>` : "Aucun dossier AN- ou MA- dans ce dossier.";
+  box.querySelectorAll("[data-fiche]").forEach(b => b.onclick = () => ouvrirFiche(admC[+b.dataset.fiche]));
+  const br = $("#btnRefContrats"); if (br) br.onclick = async () => { try { const n = await ecrireContratsRef(); log("#contratsLog", `reference.json : ${n} contrat(s) inscrit(s).`); } catch(e){ log("#contratsLog", `Échec : ${e.message}`); } };
+}
+const tsv = t => String(t || "").split(/\r?\n/).map(l => l.split("\t").map(x => x.trim())).filter(r => r.some(Boolean));
+function ouvrirFiche(c){
+  ficheC = c; const i = c.info || {}, n = i.nomenclature;
+  $("#ficheContrat").hidden = false; $("#fcTitre").textContent = `Fiche du contrat ${c.nom}`; $("#fcMsg").innerHTML = "";
+  $("#fcStatut").value = i.statut || "actif";
+  $("#fcInfo").textContent = i.active ? `Activé le ${String(i.active_le || "").slice(0, 10)} · ${i.mode_secteur === "wbs" ? "WBS" : "n° de contrat"}` : "Non activé dans Gestion des levés : la fiche peut être préparée, le contrat n'ira dans reference.json qu'une fois activé.";
+  $("#fcNomOn").checked = !!n; $("#fcNom").hidden = !n;
+  $("#fcProfil").value = n?.nom || ""; $("#fcPrefixe").value = n?.prefixe_archive || "";
+  $("#fcGabarit").value = (n?.gabarit || GAB_DEF).map(g => `${g[0]} ${g[1]}`).join(" · ");
+  $("#fcAnt").value = (n?.antennes || []).flatMap(a => (a.secteurs || []).map(s => [a.code, a.nom || "", s.code, s.description || "", s.utilise === false ? "N" : "O"].join("\t"))).join("\n");
+  $("#fcTypes").value = (n?.types || []).map(t => [t.code, t.description || "", t.nda ?? ""].join("\t")).join("\n");
+  $("#fcNats").value = (n?.natures || []).map(t => [t.code, t.description || "", t.nda ?? ""].join("\t")).join("\n");
+  $("#ficheContrat").scrollIntoView({behavior:"smooth", block:"start"});
+}
+/* Lit l'écran et vérifie : codes uniques, longueurs du gabarit, équivalents NDA, secteurs d'archivage de 4 caractères sans conflit */
+function lireFiche(){
+  const err = [], av = [];
+  if (!$("#fcNomOn").checked) return {nomenclature: null, err, av};
+  const gab = [...$("#fcGabarit").value.matchAll(/([a-z]+)\s*(\d+)/gi)].map(m => [m[1].toLowerCase(), +m[2]]);
+  const L = Object.fromEntries(gab);
+  for (const k of ["date","antenne","secteur","type","nature","ss"]) if (!L[k]) err.push(`Gabarit : champ « ${k} » manquant`);
+  if (L.date && L.date !== 6) err.push("Gabarit : la date doit avoir 6 caractères (AAMMJJ)"); if (L.ss && L.ss !== 2) err.push("Gabarit : le code arpenteur (ss) doit avoir 2 caractères");
+  const pre = $("#fcPrefixe").value.trim().toUpperCase();
+  if (pre.length + (L.antenne || 0) + (L.secteur || 0) !== 4) err.push(`Préfixe (${pre.length}) + antenne (${L.antenne || 0}) + secteur (${L.secteur || 0}) doivent faire 4 caractères (secteur NDA)`);
+  const antennes = [];
+  tsv($("#fcAnt").value).forEach((r, i) => {
+    const [ac, an, sc, sd, ut] = r; const A = (ac || "").toUpperCase(), S = (sc || "").toUpperCase();
+    if (!A || !S){ err.push(`Antennes, ligne ${i + 1} : antenne et secteur obligatoires`); return; }
+    if (L.antenne && A.length !== L.antenne) err.push(`Antennes, ligne ${i + 1} : antenne « ${A} » ≠ ${L.antenne} caractère(s)`);
+    if (L.secteur && S.length !== L.secteur) err.push(`Antennes, ligne ${i + 1} : secteur « ${S} » ≠ ${L.secteur} caractère(s)`);
+    let a = antennes.find(x => x.code === A); if (!a){ a = {code:A, nom:an || "", secteurs:[]}; antennes.push(a); } else if (an && !a.nom) a.nom = an;
+    if (a.secteurs.some(x => x.code === S)) err.push(`Secteur ${A}${S} en double`);
+    else a.secteurs.push({code:S, description:sd || "", utilise: !/^(n|non|no|0|false)$/i.test(ut || "")});
+  });
+  const nat = Object.fromEntries((ref?.nat || []).map(x => [String(x.code).toUpperCase(), x.description]));
+  const lireTab = (id, quoi, lng, verif) => { const out = []; tsv($(id).value).forEach((r, i) => { const [c, d, nda] = r; const C = (c || "").toUpperCase(), N = (nda || "").toUpperCase();
+    if (!C) return err.push(`${quoi}, ligne ${i + 1} : code manquant`);
+    if (lng && C.length !== lng) err.push(`${quoi} « ${C} » ≠ ${lng} caractère(s)`);
+    if (out.some(x => x.code === C)) err.push(`${quoi} « ${C} » en double`);
+    if (!verif(N)) err.push(`${quoi} « ${C} » : équivalent NDA « ${N} » invalide`);
+    out.push({code:C, description:d || "", nda:N}); }); return out; };
+  const types = lireTab("#fcTypes", "Type", L.type, N => !!TYPES_NDA[N]), natures = lireTab("#fcNats", "Nature", L.nature, N => !!nat[N]);
+  if (!antennes.length) err.push("Aucune antenne ni secteur"); if (!types.length) err.push("Aucun type"); if (!natures.length) err.push("Aucune nature");
+  if (!Object.keys(nat).length) av.push("Table NAT absente de reference.json : les natures NDA n'ont pas pu être vérifiées");
+  const n = {nom: $("#fcProfil").value.trim() || "client", prefixe_archive: pre, gabarit: gab, antennes, types, natures};
+  const arch = secteursArch(n);
+  for (const o of admC) if (o !== ficheC && o.info?.active){ const leurs = new Set([...(o.info.secteurs || []).map(x => String(x.code || x).toUpperCase()), ...secteursArch(o.info.nomenclature)]);
+    const conf = arch.filter(x => leurs.has(x)); if (conf.length) err.push(`Secteurs d'archivage déjà utilisés par ${o.nom} : ${conf.slice(0, 8).join(", ")}${conf.length > 8 ? "…" : ""}`); }
+  if (!/^[A-Z]*$/.test(pre)) err.push("Préfixe d'archivage : lettres seulement");
+  return {nomenclature: n, err, av};
+}
+function montrerVerif(v){
+  $("#fcMsg").innerHTML = v.err.length ? `<div class="msg bad"><b>${v.err.length} problème(s) :</b><br>${v.err.map(esc).join("<br>")}</div>`
+    : `<div class="msg ok">Fiche valide${v.nomenclature ? ` : profil ${esc(v.nomenclature.nom)}, ${v.nomenclature.antennes.length} antenne(s), ${secteursArch(v.nomenclature).length} secteurs, ${v.nomenclature.types.length} types, ${v.nomenclature.natures.length} natures` : " (sans nomenclature du client)"}.${v.av.length ? "<br>" + v.av.map(esc).join("<br>") : ""}</div>`;
+}
+/* reference.json → contrats : contrats activés et actifs (format lu par Collecte GNSS) */
+async function ecrireContratsRef(){
+  await chargerContratsAdm();
+  const liste = admC.filter(c => c.info?.active && !["fermé","archivé","inactif"].includes(c.info.statut || "actif")).map(c => ({
+    numero: c.numero, nom: c.nom.slice(c.numero.length).replace(/^[ _-]+/, ""), statut: c.info.statut || "actif",
+    ...(c.info.mode_secteur === "wbs" ? {} : {secteur: c.info.secteur_defaut}), mode_secteur: c.info.mode_secteur || "contrat",
+    secteurs: (c.info.secteurs || []).map(s => typeof s === "string" ? {code:s} : {code:s.code, ...(s.wbs ? {wbs:s.wbs} : {}), ...(s.description ? {description:s.description} : {})}),
+    ...(c.info.nomenclature ? {nomenclature: c.info.nomenclature} : {})}));
+  const cur = await lireRef() || ref || {};
+  const n = {...cur, version: auj(), contrats: liste};
+  await ecrireRef(n); ref = n; majHint();
+  return liste.length;
+}
+async function enregistrerFiche(){
+  if (!ficheC) return;
+  const v = lireFiche(); montrerVerif(v); if (v.err.length) return;
+  const statut = $("#fcStatut").value, prev = await lireJson(ficheC.h, INFO) || {};
+  const resume = v.nomenclature ? `nomenclature ${v.nomenclature.nom} (${secteursArch(v.nomenclature).length} secteurs)` : "sans nomenclature du client";
+  if (!confirm(`Enregistrer la fiche de ${ficheC.nom} ?\n\n• Statut : ${statut}\n• ${resume}\n\nÉcrit : ${ficheC.nom}\\11_ADMIN\\CONTRAT_INFO.json (les autres données sont conservées), puis la liste « contrats » de reference.json (copie de sauvegarde dans _SYSTEME\\archives).`)) return;
+  try {
+    const info = {...prev, numero: prev.numero || ficheC.numero, dossier: prev.dossier || ficheC.nom, statut, fiche_maj: horo()};
+    if (v.nomenclature) info.nomenclature = v.nomenclature; else delete info.nomenclature;
+    await ecrireJson(ficheC.h, INFO, info);
+    log("#contratsLog", `Fiche enregistrée : ${ficheC.nom} – statut ${statut} – ${resume}.`);
+    const nb = await ecrireContratsRef(); log("#contratsLog", `reference.json : ${nb} contrat(s) actif(s) inscrit(s) dans « contrats ».`);
+    ficheC = admC.find(c => c.nom === ficheC.nom) || ficheC;
+    $("#fcMsg").innerHTML = `<div class="msg ok">Fiche enregistrée. Gestion des levés : Ctrl+F5, puis « Actualiser » pour relire le contrat.</div>`;
+  } catch(e){ $("#fcMsg").innerHTML = `<div class="msg bad">Échec de l'enregistrement : ${esc(e.message)} (fichier ouvert ailleurs ?)</div>`; }
+}
+$("#fcNomOn").onchange = () => { $("#fcNom").hidden = !$("#fcNomOn").checked; if ($("#fcNomOn").checked && !$("#fcGabarit").value) $("#fcGabarit").value = GAB_DEF.map(g => g.join(" ")).join(" · "); };
+$("#fcVerifier").onclick = () => montrerVerif(lireFiche());
+$("#fcEnregistrer").onclick = enregistrerFiche;
+$("#fcFermer").onclick = () => { $("#ficheContrat").hidden = true; ficheC = null; };
 $("#btnCreer").onclick = creerContrat;
 ["cNum", "cClient", "cSite"].forEach(id => $("#" + id).oninput = majCreation); $("#cAncien").onchange = majCreation;
 $("#btnPick").onclick = pick;
