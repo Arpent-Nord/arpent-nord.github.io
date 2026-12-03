@@ -314,7 +314,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.30 (2026-12-03).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.31 (2026-12-03).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -354,7 +354,7 @@ function arpenteurA(ss, date){
   if (date){ const m = h.find(a => (!a.debut || a.debut <= date) && (!a.fin || date <= a.fin)); if (m) return m.nom; if (h.some(a => a.debut || a.fin)) return ""; }
   return h[h.length - 1].nom;
 }
-const IDX_COLS = ["Statut","Version_modifiee","Carnet","Rapport_terrain","Rapport_implantation","NomFichier","Nom_terrain","Date_Leve","Secteur","Type","NAT","Nature","SS","Arpenteur","Remarques","Photos","Instrument","Autres_fichiers","Dossier","Chemin_Leve","Chemin_Brutes","Chemin_Photos","Depose_par","Date_Depot","Date_Repartition","Traite_par","Date_Traitement","Dessin","Mis_dans_DWG","Verifie","Validation","Date_Classement"];
+const IDX_COLS = ["Statut","Version_modifiee","Carnet","Rapport_terrain","Rapport_implantation","NomFichier","Nom_terrain","Date_Leve","Secteur","Type","NAT","Nature","SS","Arpenteur","Remarques","Photos","Instrument","Autres_fichiers","Dossier","Chemin_Leve","Chemin_Brutes","Chemin_Photos","Depose_par","Date_Depot","Date_Repartition","Traite_par","Date_Traitement","Dessin","Mis_dans_DWG","Verifie","Validation","Date_Classement","Nomenclature"];
 const RETIRES_PATH = ["01_LEVES", "INDEX_LEVES_RETIRES.csv"];
 const isRapport = n => /_rapport\.html?$/i.test(n);
 const isHeic = n => /\.hei[cf]$/i.test(n);
@@ -692,7 +692,7 @@ async function renderContrats(){
       <div class="num">${esc(c.numero)}</div>
       <div class="small muted">${esc(c.nom.slice(c.numero.length).replace(/^[ _-]+/,"")) || "&nbsp;"}</div>
       <div class="chips">${c.info?.active ? `<span class="state ok">Activé · ${c.info.mode_secteur === "wbs" ? "WBS" : "n° de contrat"}</span>` : `<span class="state warn">Non activé</span>`}</div>
-      <div class="chips">${secteursDe(c).map(x => `<span class="chip" title="${esc([wbsSecteur(c, x) && "WBS " + wbsSecteur(c, x), descSecteur(c, x)].filter(Boolean).join(" – "))}">${esc(x)}${descSecteur(c, x) ? " – " + esc(descSecteur(c, x)) : ""}</span>`).join("")}<span class="chip">${c.numero.startsWith("MA") ? "MECATECH" : "ARPENT-NORD"}</span></div>
+      <div class="chips">${secteursDe(c).filter(x => !secteursClient(c).includes(x)).map(x => `<span class="chip" title="${esc([wbsSecteur(c, x) && "WBS " + wbsSecteur(c, x), descSecteur(c, x)].filter(Boolean).join(" – "))}">${esc(x)}${descSecteur(c, x) ? " – " + esc(descSecteur(c, x)) : ""}</span>`).join("")}${c.info?.nomenclature ? `<span class="chip" title="Noms de levés du client reconnus au dépôt, renommés NDA-001 à la répartition (secteurs d'archivage ${esc(String(c.info.nomenclature.prefixe_archive || ""))}…)">Nomenclature ${esc(c.info.nomenclature.nom || "client")} · ${secteursClient(c).length} secteurs</span>` : ""}<span class="chip">${c.numero.startsWith("MA") ? "MECATECH" : "ARPENT-NORD"}</span></div>
       <div class="stats"><span><b>${nBoite}</b>dans la boîte</span><span><b>${nTraiter}</b>à l'index non traités</span></div>
       <div class="row" style="margin-top:8px;gap:6px"><button class="btn small" data-inscrire="${esc(c.nom)}">${c.info?.active ? "Modifier" : "Activer"}</button>${c.info?.active ? `<button class="btn small" data-lien="${esc(c.nom)}" title="Lien et code QR pour charger les secteurs dans Pcodes et Liaisons">Lien terrain</button>` : ""}</div>
     </div>`);
@@ -1155,9 +1155,6 @@ async function corrigerDansBoite(l, corr){
   await scanBoite();
 }
 async function repartir(liste){
-  // 0.30 : les noms d'un client sont reconnus; le renommage NDA-001 à la répartition arrive à l'étape suivante
-  const clients = liste.filter(l => l.parse?.client);
-  if (clients.length){ alert(`Répartition en attente pour ${clients.map(l => l.nom).join(", ")} : nom ${clients[0].parse.client.profil}, le renommage vers la NDA-001 sera ajouté à la prochaine version. Ces lots restent dans la boîte.`); liste = liste.filter(l => !l.parse?.client); if (!liste.length) return; }
   const depot = await dir(root, [DEPOT]);
   const parContrat = {};
   for (const l of liste) (parContrat[l.contrat] ??= []).push(l);
@@ -1169,8 +1166,23 @@ async function repartir(liste){
     const ok = [];
     for (const l of ls){
       try {
-        const nomLot = l.dossier ? l.nom : base(l.nom).toUpperCase();
-        if (l.leve && rows.some(r => r.NomFichier === l.leve) && !confirm(`${l.leve} est déjà à l'index de ${nomC}.\n\nOK : l'ajouter comme reprise (nouvelle ligne).\nAnnuler : le laisser dans la boîte (retirez d'abord l'ancienne ligne si c'est un doublon).`)){ log("#boiteLog", `Laissé dans la boîte : ${l.leve} (déjà à l'index).`); continue; }
+        // Nom d'un client (ex. REM) : le levé est renommé NDA-001 ici; la nature NDA proposée peut être changée avant de confirmer
+        const cl = l.parse?.ok && l.parse.client && l.leve ? l.parse.client : null;
+        let ren = null;
+        if (cl){
+          let nat = l.parse.nat, q = "";
+          do {
+            const v = prompt(`${q}${l.nom} : nom ${cl.profil}, renommé NDA-001 à la répartition.\n\nNature du client : ${cl.nature || "?"} → nature NDA proposée ci-dessous (modifiable, ex. PAV au lieu de INF).\nNom NDA : ${l.parse.date.replace(/-/g,"").slice(2)}${l.parse.sect}${l.parse.typeNum}${nat}${l.parse.ss}\n\nNature NDA (3 lettres) :`, nat);
+            if (v === null){ nat = null; break; }
+            nat = v.trim().toUpperCase(); q = NAT[nat] ? "" : `⚠ « ${nat} » absente de la table NAT.\n\n`;
+          } while (!NAT[nat]);
+          if (!nat){ log("#boiteLog", `Laissé dans la boîte : ${l.nom} (renommage NDA annulé)`); continue; }
+          const cle = leveKey(l.leve).toUpperCase(), nda = cl.nda.slice(0, 11) + nat + cl.nda.slice(14);
+          ren = {cle, nda, nat, map: Object.fromEntries(l.fichiers.filter(n => isLeve(n) && base(n).toUpperCase().startsWith(cle)).map(n => [n, nda + n.slice(cle.length)]))};
+        }
+        const nomLot = ren ? ren.nda : l.dossier ? l.nom : base(l.nom).toUpperCase();
+        const leveIdx = ren ? (ren.map[l.leve] || l.leve) : l.leve;
+        if (leveIdx && rows.some(r => r.NomFichier === leveIdx || (ren && r.Nom_terrain === l.leve)) && !confirm(`${l.leve} est déjà à l'index de ${nomC}.\n\nOK : l'ajouter comme reprise (nouvelle ligne).\nAnnuler : le laisser dans la boîte (retirez d'abord l'ancienne ligne si c'est un doublon).`)){ log("#boiteLog", `Laissé dans la boîte : ${l.leve} (déjà à l'index).`); continue; }
         const dest = await dir(c.dir, ["00_LEVES_A_TRAITER"], true);
         if (await exists(dest, nomLot)){
           const indexe = rows.some(r => (r.Dossier || "") === `00_LEVES_A_TRAITER\\${nomLot}`);
@@ -1180,7 +1192,12 @@ async function repartir(liste){
         }
         const d = await dest.getDirectoryHandle(nomLot, {create:true});
         if (l.dossier) await copyDir(l.handle, d);
-        else { const w = await (await d.getFileHandle(l.nom, {create:true})).createWritable(); await w.write(await l.handle.getFile()); await w.close(); }
+        else { const w = await (await d.getFileHandle(ren?.map[l.nom] || l.nom, {create:true})).createWritable(); await w.write(await l.handle.getFile()); await w.close(); }
+        if (ren && l.dossier) for (const [vieux, neuf] of Object.entries(ren.map)){   // fichiers d'exportation renommés NDA-001; données brutes et carnets gardent leur nom
+          const fh = await d.getFileHandle(vieux); const w = await (await d.getFileHandle(neuf, {create:true})).createWritable(); await w.write(await fh.getFile()); await w.close();
+          await d.removeEntry(vieux);
+        }
+        const nm = n => ren?.map[n] || n;
         const photos = l.fichiers.filter(n => EXT_PHOTO.includes(ext(n)));
         const rapports = l.fichiers.filter(isRapport);
         const carnets = l.fichiers.filter(n => EXT_CARNET.includes(ext(n)) && !isRapport(n));
@@ -1189,13 +1206,13 @@ async function repartir(liste){
         const p = l.parse;
         rows.push({
           Statut: !p || p.ok ? "À traiter" : "À vérifier",
-          NomFichier: l.leve || "(documents)", Nom_terrain: l.meta?.nom_terrain || "", Date_Leve: p?.date || "", Secteur: p?.sect || "",
-          Type: p ? (TYPES[p.typeNum] || p.typeNum || "") : "Documents terrain", NAT: p?.nat || "", Nature: p ? (NAT[p.nat] || "") : "",
+          NomFichier: leveIdx || "(documents)", Nom_terrain: ren ? l.leve : (l.meta?.nom_terrain || ""), Nomenclature: ren ? cl.profil : "", Date_Leve: p?.date || "", Secteur: p?.sect || "",
+          Type: p ? (TYPES[p.typeNum] || p.typeNum || "") : "Documents terrain", NAT: ren ? ren.nat : (p?.nat || ""), Nature: ren ? (NAT[ren.nat] || "") : p ? (NAT[p.nat] || "") : "",
           SS: p?.ss || "", Arpenteur: p ? (arpenteurA(p.ss, p.date) || "") : "", Remarques: l.meta?.remarque || "",
-          Photos: photos.length ? `${new Set(photos.map(n => base(n).toUpperCase())).size} photo(s)` : "", Carnet: carnets.join(", "), Version_modifiee: modif, Rapport_terrain: rapports.join(", "), Instrument: l.meta?.instrument || "", Autres_fichiers: autres.join(", "),
+          Photos: photos.length ? `${new Set(photos.map(n => base(n).toUpperCase())).size} photo(s)` : "", Carnet: carnets.join(", "), Version_modifiee: nm(modif), Rapport_terrain: rapports.join(", "), Instrument: l.meta?.instrument || "", Autres_fichiers: autres.map(nm).join(", "),
           Dossier: `00_LEVES_A_TRAITER\\${nomLot}`, Depose_par: l.meta?.depose_par || "", Date_Depot: l.date, Date_Repartition: nowIso(),
           Traite_par:"", Date_Traitement:"", Dessin:"", Mis_dans_DWG:"", Verifie:"",
-          Validation: !p ? "Documents sans levé" : p.ok ? (l.meta?.nom_terrain ? (l.meta.validation && l.meta.validation.startsWith("Conforme") ? l.meta.validation : `Conforme – nom corrigé au dépôt (terrain : ${l.meta.nom_terrain})`) : "Conforme") : p.erreurs.join(" | ") + (l.meta?.motif ? ` | Motif de l'arpenteur : ${l.meta.motif}` : "")
+          Validation: ren ? `Conforme – nom ${cl.profil} ${l.leve} renommé NDA-001 à la répartition${ren.nat !== l.parse.nat ? ` (nature ${ren.nat} choisie au lieu de ${l.parse.nat})` : ""}` : !p ? "Documents sans levé" : p.ok ? (l.meta?.nom_terrain ? (l.meta.validation && l.meta.validation.startsWith("Conforme") ? l.meta.validation : `Conforme – nom corrigé au dépôt (terrain : ${l.meta.nom_terrain})`) : "Conforme") : p.erreurs.join(" | ") + (l.meta?.motif ? ` | Motif de l'arpenteur : ${l.meta.motif}` : "")
         });
         ok.push(l);
       } catch(e){ log("#boiteLog", `Échec pour ${l.nom} : ${e.message}`); }
@@ -1205,7 +1222,7 @@ async function repartir(liste){
       catch(e){ log("#boiteLog", `L'index de ${nomC} n'a pas pu être écrit (fichier ouvert dans Excel ?) : ${e.message}. Les lots restent dans la boîte.`); continue; }
       for (const l of ok){
         try { await depot.removeEntry(l.nom, {recursive:true}); } catch(e){ log("#boiteLog", `Copié mais non retiré de la boîte : ${l.nom} (${e.message})`); }
-        log("#boiteLog", `Réparti : ${l.nom} → ${nomC}\\00_LEVES_A_TRAITER`);
+        log("#boiteLog", `Réparti : ${l.nom} → ${nomC}\\00_LEVES_A_TRAITER${l.parse?.client && l.parse.ok ? " (renommé NDA-001)" : ""}`);
         await appendJournal("Répartition", `${l.nom} → ${nomC}`);
       }
     }
@@ -1230,7 +1247,7 @@ function renderIndex(){
   const f = $("#idxFiltre").value;
   const vis = idxRows.map((r,i) => [r,i]).filter(([r]) => !f || r.Statut === f);
   if (!idxRows.length){ $("#idxTable").innerHTML = `<p class="empty">L'index est vide. Les levés y apparaissent dès qu'ils sont répartis depuis la boîte de dépôt.</p>`; return; }
-  const cols = ["Version_modifiee","Carnet","Rapport_terrain","Rapport_implantation","NomFichier","Remarques","Traite_par","Mis_dans_DWG","Dessin","Verifie","Instrument","Nom_terrain","Date_Leve","Secteur","Type","Nature","Arpenteur","Depose_par","Date_Repartition","Date_Traitement","Validation"];
+  const cols = ["Version_modifiee","Carnet","Rapport_terrain","Rapport_implantation","NomFichier","Remarques","Traite_par","Mis_dans_DWG","Dessin","Verifie","Instrument","Nom_terrain","Nomenclature","Date_Leve","Secteur","Type","Nature","Arpenteur","Depose_par","Date_Repartition","Date_Traitement","Validation"];
   const liste = v => String(v || "").split(",").map(x => x.trim()).filter(Boolean);
   const btnOuv = (i, nom, lib) => `<button class="btn small" data-ouv="${i}" data-nom="${esc(nom)}" title="Ouvrir ${esc(nom)}">${esc(lib || "Ouvrir")}</button>`;
   // Rapports d'implantation trouvés dans 04_VALIDATION (le CSV en garde la liste)
