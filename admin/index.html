@@ -241,6 +241,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
       <div class="field"><label for="fcStatut">Statut</label><select id="fcStatut"><option value="actif">Actif</option><option value="inactif">Inactif</option><option value="fermé">Fermé</option><option value="archivé">Archivé</option></select></div>
       <span class="small muted" id="fcInfo"></span>
     </div>
+    <p class="small muted">Les boutons « Vérifier » et « Enregistrer la fiche » en bas concernent le statut et la nomenclature. Les affectations s'enregistrent dès qu'on les modifie.</p>
     <h3 style="margin-top:16px">Nomenclature du client</h3>
     <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fcNomOn"> Ce contrat utilise les noms de levés du client (ex. REM). Gestion des levés les reconnaît au dépôt et les renomme NDA-001 à la répartition.</label>
     <div id="fcNom" hidden>
@@ -255,6 +256,17 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
         <div class="field" style="flex:1;min-width:260px"><label for="fcTypes">Types : code · description · type NDA (1 à 7)</label><textarea id="fcTypes" rows="5" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="5&#9;Implantation&#9;2"></textarea></div>
         <div class="field" style="flex:1;min-width:260px"><label for="fcNats">Natures : code · description · nature NDA (table NAT)</label><textarea id="fcNats" rows="5" style="font-family:ui-monospace,monospace;font-size:12px" placeholder="RC1&#9;Travaux civils&#9;INF"></textarea></div>
       </div>
+    </div>
+    <h3 style="margin-top:16px">Arpenteurs affectés</h3>
+    <p class="small muted" style="margin-top:0">Une affectation = une période (début, fin). Une période sans fin reste en cours jusqu'à ce qu'on la ferme. Rien n'est effacé : chaque changement est écrit tout de suite dans <code>CONTRAT_INFO.json</code>, inscrit dans <code>11_ADMIN\AFFECTATIONS_JOURNAL.csv</code> et reporté dans <code>reference.json</code> (lu par Collecte GNSS).</p>
+    <div id="fcAff"></div>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px">
+      <div class="field"><label for="afSS">Arpenteur</label><select id="afSS"></select></div>
+      <div class="field"><label for="afDebut">Début</label><input type="date" id="afDebut"></div>
+      <div class="field"><label for="afFin">Fin (facultatif)</label><input type="date" id="afFin"></div>
+      <div class="field"><label for="afRole">Rôle</label><select id="afRole"><option value="arpenteur">Arpenteur</option><option value="chef d'équipe">Chef d'équipe</option><option value="calculateur">Calculateur</option></select></div>
+      <div class="field"><label for="afPar">Fait par</label><input id="afPar" size="14" placeholder="Votre nom"></div>
+      <button class="btn go" id="afAjouter">Affecter</button>
     </div>
     <div class="row" style="gap:8px;margin-top:12px">
       <button class="btn" id="fcVerifier">Vérifier</button>
@@ -464,7 +476,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
   </div>
 </section>
 
-<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.11 (2026-12-03) · Réception des documents M-003 v0.2.</footer>
+<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.12 (2026-12-03) · Réception des documents M-003 v0.2.</footer>
 </main>
 
 <script>
@@ -812,6 +824,7 @@ function ouvrirFiche(c){
   $("#fcAnt").value = (n?.antennes || []).flatMap(a => (a.secteurs || []).map(s => [a.code, a.nom || "", s.code, s.description || "", s.utilise === false ? "N" : "O"].join("\t"))).join("\n");
   $("#fcTypes").value = (n?.types || []).map(t => [t.code, t.description || "", t.nda ?? ""].join("\t")).join("\n");
   $("#fcNats").value = (n?.natures || []).map(t => [t.code, t.description || "", t.nda ?? ""].join("\t")).join("\n");
+  $("#afDebut").value = auj(); $("#afFin").value = ""; rendreAff();
   $("#ficheContrat").scrollIntoView({behavior:"smooth", block:"start"});
 }
 /* Lit l'écran et vérifie : codes uniques, longueurs du gabarit, équivalents NDA, secteurs d'archivage de 4 caractères sans conflit */
@@ -864,7 +877,9 @@ async function ecrireContratsRef(){
     secteurs: (c.info.secteurs || []).map(s => typeof s === "string" ? {code:s} : {code:s.code, ...(s.wbs ? {wbs:s.wbs} : {}), ...(s.description ? {description:s.description} : {})}),
     ...(c.info.nomenclature ? {nomenclature: c.info.nomenclature} : {})}));
   const cur = await lireRef() || ref || {};
-  const n = {...cur, version: auj(), contrats: liste};
+  const j = auj(), actifs = new Set(liste.map(c => c.numero));
+  const affectations = admC.filter(c => actifs.has(c.numero)).flatMap(c => (c.info.affectations || []).filter(a => !a.fin || a.fin >= j).map(a => ({contrat: c.numero, ss: a.ss, debut: a.debut, fin: a.fin || null, ...(a.role ? {role: a.role} : {})})));
+  const n = {...cur, version: auj(), contrats: liste, affectations};
   await ecrireRef(n); ref = n; majHint();
   return liste.length;
 }
@@ -884,6 +899,80 @@ async function enregistrerFiche(){
     $("#fcMsg").innerHTML = `<div class="msg ok">Fiche enregistrée. Gestion des levés : Ctrl+F5, puis « Actualiser » pour relire le contrat.</div>`;
   } catch(e){ $("#fcMsg").innerHTML = `<div class="msg bad">Échec de l'enregistrement : ${esc(e.message)} (fichier ouvert ailleurs ?)</div>`; }
 }
+/* ===== Affectations (étape 4) : périodes par arpenteur, journal, report dans reference.json ===== */
+const JRN_AFF = ["11_ADMIN", "AFFECTATIONS_JOURNAL.csv"];
+const nomSS = ss => (ref?.arpenteurs || []).filter(a => a.ss === ss).sort((a, b) => (b.actif ? 1 : 0) - (a.actif ? 1 : 0))[0]?.nom || "";
+const etatAff = a => { const j = auj(); return a.debut > j ? "avenir" : (a.fin && a.fin < j) ? "terminee" : "encours"; };
+async function journalAff(action, a, motif = ""){
+  let t = ""; try { let d = ficheC.h; for (const p of JRN_AFF.slice(0, -1)) d = await d.getDirectoryHandle(p); t = await (await (await d.getFileHandle(JRN_AFF.at(-1))).getFile()).text(); } catch {}
+  const cell = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  if (!t) t = "﻿Date;Action;SS;Nom;Debut;Fin;Role;Motif;Fait_par\r\n";
+  t += [horo(), action, a.ss, nomSS(a.ss), a.debut, a.fin || "", a.role || "", motif, $("#afPar")?.value || ""].map(cell).join(";") + "\r\n";
+  let d = ficheC.h; for (const p of JRN_AFF.slice(0, -1)) d = await d.getDirectoryHandle(p, {create:true});
+  const w = await (await d.getFileHandle(JRN_AFF.at(-1), {create:true})).createWritable(); await w.write(t); await w.close();
+}
+function rendreAff(){
+  const L = (ficheC?.info?.affectations || []).map((a, i) => ({...a, i}));
+  const ligne = a => `<tr><td><b>${esc(a.ss)}</b> ${esc(nomSS(a.ss))}</td><td>${esc(a.debut)}</td><td>${esc(a.fin || "en cours")}</td><td>${esc(a.role || "")}</td>
+    <td style="white-space:nowrap">${etatAff(a) !== "terminee" ? `<button class="btn small" data-afact="fermer" data-afi="${a.i}" title="Fin = aujourd'hui">Fermer</button> ` : ""}<button class="btn small" data-afact="modifier" data-afi="${a.i}">Modifier</button> <button class="btn small" data-afact="rotation" data-afi="${a.i}" title="Même arpenteur, nouvelle période">Nouvelle rotation</button> <button class="btn small" data-afact="retirer" data-afi="${a.i}" title="Erreur de saisie seulement">Retirer</button></td></tr>`;
+  const tab = (titre, ls, ouvert = true) => ls.length ? `<details ${ouvert ? "open" : ""} style="margin-top:6px"><summary><b>${titre}</b> (${ls.length})</summary><div class="tablewrap"><table><thead><tr><th>Arpenteur</th><th>Début</th><th>Fin</th><th>Rôle</th><th></th></tr></thead><tbody>${ls.map(ligne).join("")}</tbody></table></div></details>` : "";
+  const enc = L.filter(a => etatAff(a) === "encours"), av = L.filter(a => etatAff(a) === "avenir"), fin = L.filter(a => etatAff(a) === "terminee");
+  $("#fcAff").innerHTML = L.length ? tab("Au chantier aujourd'hui", enc) + tab("À venir", av) + tab("Périodes terminées", fin, false) + (!enc.length ? `<p class="small" style="color:var(--warn)">Aucun arpenteur au chantier aujourd'hui.</p>` : "")
+    : `<p class="small muted">Aucune affectation.</p>`;
+  $("#fcAff").querySelectorAll("[data-afact]").forEach(b => b.onclick = () => actionAff(b.dataset.afact, +b.dataset.afi));
+  const actifs = (ref?.arpenteurs || []).filter(a => a.actif).sort((a, b) => a.ss.localeCompare(b.ss));
+  $("#afSS").innerHTML = `<option value="">— choisir —</option>` + actifs.map(a => `<option value="${esc(a.ss)}">${esc(a.ss)} – ${esc(a.nom)}</option>`).join("");
+  if (!$("#afDebut").value) $("#afDebut").value = auj();
+}
+const chevauche = (ls, a, sauf = -1) => ls.some((x, j) => j !== sauf && x.ss === a.ss && x.debut <= (a.fin || "9999") && a.debut <= (x.fin || "9999"));
+async function sauverAff(liste, action, a, motif = ""){
+  const prev = await lireJson(ficheC.h, INFO) || {};
+  const info = {...prev, affectations: liste};
+  await ecrireJson(ficheC.h, INFO, info); ficheC.info = info;
+  await journalAff(action, a, motif);
+  const nb = await ecrireContratsRef();
+  log("#contratsLog", `${action} : ${a.ss} ${nomSS(a.ss)} (${a.debut} → ${a.fin || "en cours"}${a.role ? ", " + a.role : ""}) · reference.json : ${nb} contrat(s), affectations à jour.`);
+  ficheC = admC.find(c => c.nom === ficheC.nom) || ficheC; rendreAff();
+}
+async function ajouterAff(){
+  if (!ficheC) return;
+  const a = {contrat: ficheC.numero, ss: $("#afSS").value, debut: $("#afDebut").value, fin: $("#afFin").value || null, role: $("#afRole").value};
+  if (!a.ss) return alert("Choisissez l'arpenteur.");
+  if (!a.debut) return alert("La date de début est obligatoire.");
+  if (a.fin && a.fin < a.debut) return alert("La fin est avant le début.");
+  const ls = [...(ficheC.info?.affectations || [])];
+  if (chevauche(ls, a) && !confirm(`${a.ss} ${nomSS(a.ss)} a déjà une période qui chevauche celle-ci dans ${ficheC.numero}. Ajouter quand même ?`)) return;
+  const autres = admC.filter(c => c !== ficheC && c.info?.active).filter(c => (c.info.affectations || []).some(x => x.ss === a.ss && x.debut <= (a.fin || "9999") && a.debut <= (x.fin || "9999")));
+  if (autres.length && !confirm(`Attention : ${a.ss} ${nomSS(a.ss)} est aussi affecté pendant cette période à ${autres.map(c => c.numero).join(", ")}. Ce n'est pas bloquant (deux chantiers le même jour arrivent). Continuer ?`)) return;
+  ls.push(a); await sauverAff(ls, "Affecter", a);
+  $("#afFin").value = "";
+}
+async function actionAff(act, i){
+  const ls = [...(ficheC.info?.affectations || [])], a = {...ls[i]};
+  if (act === "fermer"){ const f = prompt(`Fermer la période de ${a.ss} ${nomSS(a.ss)} (début ${a.debut}).\n\nDate de fin (AAAA-MM-JJ) :`, auj()); if (!f) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f) || f < a.debut) return alert("Date invalide ou avant le début."); ls[i] = {...a, fin: f}; return sauverAff(ls, "Fermer", ls[i]); }
+  if (act === "modifier"){
+    const d = prompt("Début (AAAA-MM-JJ) :", a.debut); if (d === null) return;
+    const f = prompt("Fin (AAAA-MM-JJ, vide = en cours) :", a.fin || ""); if (f === null) return;
+    const r = prompt("Rôle (arpenteur, chef d'équipe, calculateur) :", a.role || "arpenteur"); if (r === null) return;
+    const n = {...a, debut: d.trim(), fin: f.trim() || null, role: r.trim()};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.debut) || (n.fin && (!/^\d{4}-\d{2}-\d{2}$/.test(n.fin) || n.fin < n.debut))) return alert("Dates invalides.");
+    if (chevauche(ls, n, i) && !confirm("Cette période chevauche une autre période du même arpenteur. Enregistrer quand même ?")) return;
+    ls[i] = n; return sauverAff(ls, "Modifier", n, `avant : ${a.debut} → ${a.fin || "en cours"}, ${a.role || ""}`);
+  }
+  if (act === "rotation"){
+    $("#afSS").value = a.ss; $("#afRole").value = a.role || "arpenteur";
+    const der = ls.filter(x => x.ss === a.ss).map(x => x.fin || "").sort().pop();
+    if (der){ const dt = new Date(der + "T12:00"); dt.setDate(dt.getDate() + 1); $("#afDebut").value = dt.toISOString().slice(0, 10); }
+    $("#afFin").value = ""; $("#afDebut").focus(); return;
+  }
+  if (act === "retirer"){
+    const m = prompt(`Retirer la période de ${a.ss} ${nomSS(a.ss)} (${a.debut} → ${a.fin || "en cours"}) ?\n\nRetirer sert à corriger une erreur de saisie. Pour un départ, utilisez « Fermer ».\n\nMotif (obligatoire) :`); if (!m || !m.trim()) return;
+    ls.splice(i, 1); return sauverAff(ls, "Retirer", a, m.trim());
+  }
+}
+$("#afAjouter").onclick = ajouterAff;
+try { $("#afPar").value = localStorage.getItem("an.afPar") || ""; $("#afPar").onchange = () => localStorage.setItem("an.afPar", $("#afPar").value.trim()); } catch {}
 $("#fcNomOn").onchange = () => { $("#fcNom").hidden = !$("#fcNomOn").checked; if ($("#fcNomOn").checked && !$("#fcGabarit").value) $("#fcGabarit").value = GAB_DEF.map(g => g.join(" ")).join(" · "); };
 $("#fcVerifier").onclick = () => montrerVerif(lireFiche());
 $("#fcEnregistrer").onclick = enregistrerFiche;
