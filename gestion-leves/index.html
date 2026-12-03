@@ -314,7 +314,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.31 (2026-12-03).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.32 (2026-12-03).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -486,6 +486,16 @@ function parseClient(s){
     return r;
   }
   return null;
+}
+
+/* Affectations (Administration → Contrats) : avertissement, jamais bloquant, si l'arpenteur du levé n'est pas affecté au contrat à la date du levé.
+   Un contrat sans aucune affectation inscrite ne produit pas d'avertissement. */
+function avertAffectation(pr, nomContrat){
+  const c = contrats.find(x => x.nom === nomContrat), aff = c?.info?.affectations;
+  if (!pr?.ss || !pr.date || !Array.isArray(aff) || !aff.length) return "";
+  if (aff.some(a => String(a.ss) === pr.ss && a.debut <= pr.date && (!a.fin || a.fin >= pr.date))) return "";
+  const nom = arpenteurA(pr.ss, pr.date);
+  return `Arpenteur ${pr.ss}${nom ? " (" + nom + ")" : ""} non affecté à ${c.numero} le ${pr.date} : vérifier l'affectation dans Administration → Contrats (le dépôt reste permis).`;
 }
 
 /* ===== Nom de fichier de levé AAMMJJSECT#NATSS ===== */
@@ -928,6 +938,7 @@ function renderPending(){
     return `<div class="lot">
       <div class="lot-head"><span class="lot-name">${esc(l.nom)}</span>${etat}</div>
       ${pr ? `<div class="chips">${pr.date?`<span class="chip">${pr.date}</span>`:""}${pr.sect?`<span class="chip">Secteur ${esc(pr.sect)}</span>`:""}${TYPES[pr.typeNum]?`<span class="chip">${TYPES[pr.typeNum]}</span>`:""}${NAT[pr.nat]?`<span class="chip">${esc(pr.nat)} – ${esc(NAT[pr.nat])}</span>`:""}${arpenteurA(pr.ss, pr.date)?`<span class="chip">${esc(arpenteurA(pr.ss, pr.date))}</span>`:""}${pr.client?`<span class="chip" title="Nom du client conservé au chantier; renommé à l'archivage">Nom ${esc(pr.client.profil)}${pr.client.nda ? ` · NDA : ${esc(pr.client.nda)}` : ""}</span>`:""}${modif?`<span class="chip">Version _MODIF incluse</span>`:""}</div>` : ""}
+      ${avertAffectation(pr, l.contrat) ? `<p class="small" style="margin:4px 0;color:var(--warn)">⚠ ${esc(avertAffectation(pr, l.contrat))}</p>` : ""}
       ${pr && pr.erreurs.length ? `<ul class="err">${pr.erreurs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
       ${pr && !pr.ok && l.leveNom ? `<div class="corr">
         <div class="row" style="align-items:flex-start">
@@ -953,7 +964,7 @@ function renderPending(){
   if (lots.length > 1 && libres.length){
     box.insertAdjacentHTML("beforeend", `<div class="lot"><h3>Rattacher les photos et documents</h3>${libres.map(p => `<div class="row small" style="margin-top:6px;align-items:center"><span style="min-width:220px">${esc(p.file.name)}</span><select data-att="${pending.indexOf(p)}">${lots.map(l => `<option value="${esc(l.key)}" ${p.lot===l.key?"selected":""}>${esc(l.nom)}</option>`).join("")}</select></div>`).join("")}</div>`);
   }
-  box.querySelectorAll("[data-lotc]").forEach(s => s.onchange = () => { lots.find(l => l.key === s.dataset.lotc).contrat = s.value; });
+  box.querySelectorAll("[data-lotc]").forEach(s => s.onchange = () => { lots.find(l => l.key === s.dataset.lotc).contrat = s.value; renderPending(); });
   box.querySelectorAll("[data-corr]").forEach(s => s.oninput = () => {
     const l = lots.find(x => x.key === s.dataset.corr); s.value = s.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); l.corr = s.value;
     const pc = l.corr.length === 16 ? parseLeve(l.corr + ".txt") : null;
@@ -1083,6 +1094,7 @@ function renderBoite(){
         <div class="lot-head"><span class="lot-name">${esc(l.nom)}</span>
           <span>${l.date > vu ? `<span class="state new">Nouveau</span> ` : ""}${!l.parse ? `<span class="state warn">Documents</span>` : l.parse.ok ? `<span class="state ok">Conforme</span>` : `<span class="state warn">À vérifier</span>`}</span></div>
         <p class="small muted" style="margin:4px 0">${esc(l.date)} · ${esc(l.meta?.depose_par || "déposé directement dans le dossier")} · ${l.fichiers.length} fichier(s)${l.meta?.remarque ? ` · « ${esc(l.meta.remarque)} »` : ""}${l.meta?.nom_terrain ? ` · renommé au dépôt (terrain : ${esc(l.meta.nom_terrain)})` : ""}${l.parse?.client ? ` · nom ${esc(l.parse.client.profil)}${l.parse.client.nda ? `, équivalent NDA-001 : <b>${esc(l.parse.client.nda)}</b>` : ""}` : ""}</p>
+        ${avertAffectation(l.parse, l.contrat) ? `<p class="small" style="margin:4px 0;color:var(--warn)">⚠ ${esc(avertAffectation(l.parse, l.contrat))}</p>` : ""}
         ${l.meta?.motif ? `<p class="small" style="margin:4px 0;color:var(--warn)">Motif de l'arpenteur : ${esc(l.meta.motif)}</p>` : ""}
         ${l.parse && !l.parse.ok ? `<ul class="err">${l.parse.erreurs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
         ${l.parse && !l.parse.ok && l.leve ? `<div class="corr" data-corrbox="${esc(l.nom)}" hidden>
@@ -1214,6 +1226,7 @@ async function repartir(liste){
           Traite_par:"", Date_Traitement:"", Dessin:"", Mis_dans_DWG:"", Verifie:"",
           Validation: ren ? `Conforme – nom ${cl.profil} ${l.leve} renommé NDA-001 à la répartition${ren.nat !== l.parse.nat ? ` (nature ${ren.nat} choisie au lieu de ${l.parse.nat})` : ""}` : !p ? "Documents sans levé" : p.ok ? (l.meta?.nom_terrain ? (l.meta.validation && l.meta.validation.startsWith("Conforme") ? l.meta.validation : `Conforme – nom corrigé au dépôt (terrain : ${l.meta.nom_terrain})`) : "Conforme") : p.erreurs.join(" | ") + (l.meta?.motif ? ` | Motif de l'arpenteur : ${l.meta.motif}` : "")
         });
+        { const av = avertAffectation(p, nomC); if (av){ rows.at(-1).Validation += ` | ${av}`; log("#boiteLog", `⚠ ${l.nom} : ${av}`); } }
         ok.push(l);
       } catch(e){ log("#boiteLog", `Échec pour ${l.nom} : ${e.message}`); }
     }
