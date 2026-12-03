@@ -235,6 +235,18 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
     <p class="small muted" style="margin-top:0">Fiche de chaque contrat du dossier choisi. Écrit dans <code>11_ADMIN\CONTRAT_INFO.json</code> du contrat (source de vérité) et dans la liste <code>contrats</code> de <code>reference.json</code>, lue par Collecte GNSS. L'activation et les secteurs se font encore dans <a href="/gestion-leves/#contrats">Gestion des levés → Contrats</a>.</p>
     <div id="admContrats" class="small"></div>
   </div>
+  <div class="panel" id="vueAff">
+    <h2>Affectations : vue d'ensemble</h2>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div class="field"><label for="vaDebut">À partir de la semaine du</label><input type="date" id="vaDebut"></div>
+      <div class="field"><label for="vaSem">Semaines</label><select id="vaSem"><option>8</option><option selected>12</option><option>26</option><option>52</option></select></div>
+      <div class="field"><label for="vaContrat">Contrat</label><select id="vaContrat"><option value="">Tous</option></select></div>
+      <button class="btn small" id="vaCsv">Exporter les périodes (CSV)</button>
+    </div>
+    <div id="vaGrille" class="small" style="margin-top:10px"></div>
+    <h3 style="margin-top:16px">Statistiques</h3>
+    <div id="vaStats" class="small"></div>
+  </div>
   <div class="panel" id="ficheContrat" hidden>
     <h2 id="fcTitre">Fiche du contrat</h2>
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -476,7 +488,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
   </div>
 </section>
 
-<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.12 b (2026-12-03) · Réception des documents M-003 v0.2.</footer>
+<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.13 (2026-12-03) · Réception des documents M-003 v0.2.</footer>
 </main>
 
 <script>
@@ -810,6 +822,7 @@ async function chargerContratsAdm(){
     <td><button class="btn small" data-fiche="${i}">Ouvrir la fiche</button></td></tr>`).join("")}</tbody></table></div>
     <p class="small muted">La liste <code>contrats</code> de reference.json est réécrite à chaque enregistrement d'une fiche (contrats activés, statut actif). <button class="btn small" id="btnRefContrats">Réécrire maintenant</button> <span id="refContratsMsg"></span></p>` : "Aucun dossier AN- ou MA- dans ce dossier.";
   box.querySelectorAll("[data-fiche]").forEach(b => b.onclick = () => ouvrirFiche(admC[+b.dataset.fiche]));
+  rendreVue();
   const br = $("#btnRefContrats"); if (br) br.onclick = async () => {   // résultat affiché à côté du bouton (le journal est en bas de la fiche)
     const msgR = t => { const s = $("#refContratsMsg"); if (s) s.innerHTML = t; };
     try { const n = await ecrireContratsRef(); const na = (ref?.affectations || []).length; const t = `reference.json réécrit à ${horo().slice(11)} : ${n} contrat(s), ${na} affectation(s) en cours ou à venir.`;
@@ -977,6 +990,61 @@ async function actionAff(act, i){
 }
 $("#afAjouter").onclick = ajouterAff;
 try { $("#afPar").value = localStorage.getItem("an.afPar") || ""; $("#afPar").onchange = () => localStorage.setItem("an.afPar", $("#afPar").value.trim()); } catch {}
+/* ===== Affectations : vue d'ensemble (arpenteurs × semaines) et statistiques ===== */
+const jour = s => new Date(s + "T12:00");
+const isoJ = d => d.toISOString().slice(0, 10);
+const lundi = s => { const d = jour(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoJ(d); };
+const plusJ = (s, n) => { const d = jour(s); d.setDate(d.getDate() + n); return isoJ(d); };
+const nbJours = (a, b) => Math.round((jour(b) - jour(a)) / 864e5) + 1;
+function toutesPeriodes(){ return admC.flatMap(c => (c.info?.affectations || []).map(a => ({...a, contrat: c.numero, nomC: c.nom, statutC: c.info?.statut || "actif", activeC: !!c.info?.active}))); }
+function rendreVue(){
+  const box = $("#vaGrille"); if (!box) return;
+  const sel = $("#vaContrat"), cur = sel.value;
+  sel.innerHTML = `<option value="">Tous</option>` + admC.map(c => `<option value="${esc(c.numero)}">${esc(c.numero)}</option>`).join(""); sel.value = cur;
+  if (!$("#vaDebut").value) $("#vaDebut").value = plusJ(lundi(auj()), -14);
+  const d0 = lundi($("#vaDebut").value || auj()), n = +$("#vaSem").value, f = sel.value;
+  const P = toutesPeriodes();
+  if (!P.length){ box.innerHTML = `<p class="muted">Aucune affectation inscrite. Ouvrez la fiche d'un contrat pour affecter des arpenteurs.</p>`; rendreStats(); return; }
+  const sems = Array.from({length: n}, (_, i) => plusJ(d0, 7 * i)), aujL = lundi(auj());
+  const ss = [...new Set(P.filter(a => !f || a.contrat === f).map(a => a.ss))].sort();
+  const cell = (s, w) => { const fin = plusJ(w, 6);
+    const ps = P.filter(a => a.ss === s && a.debut <= fin && (!a.fin || a.fin >= w));
+    const cs = [...new Set(ps.map(a => a.contrat))], conflit = cs.length > 1, vis = f ? cs.filter(x => x === f) : cs;
+    if (!vis.length) return `<td></td>`;
+    return `<td style="background:${conflit ? "var(--warn-soft)" : "var(--ok-soft, #dff3ea)"};text-align:center;white-space:nowrap" title="${esc(ps.map(a => `${a.contrat} : ${a.debut} → ${a.fin || "en cours"}${a.role ? " (" + a.role + ")" : ""}`).join("\n"))}">${conflit ? "⚠ " : ""}${vis.map(x => esc(x.replace(/^(AN|MA)-\d{2}-/, "$1 "))).join(" / ")}</td>`; };
+  box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>Arpenteur</th>${sems.map(w => `<th style="white-space:nowrap${w === aujL ? ";background:var(--accent-soft, #e3f1ef)" : ""}">${w.slice(5)}</th>`).join("")}</tr></thead><tbody>
+    ${ss.map(s => `<tr><td style="white-space:nowrap"><b>${esc(s)}</b> ${esc(nomSS(s))}</td>${sems.map(w => cell(s, w)).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="muted" style="margin:4px 0">Une colonne = une semaine (date du lundi); la semaine courante est surlignée. ⚠ = même arpenteur sur deux contrats la même semaine (signalé, pas bloqué). Survolez une case pour voir les périodes.</p>`;
+  rendreStats();
+}
+function rendreStats(){
+  const box = $("#vaStats"); if (!box) return;
+  const j = auj(), P = toutesPeriodes();
+  const jp = a => a.debut > j ? 0 : nbJours(a.debut, a.fin && a.fin < j ? a.fin : j);   // jours-personnes écoulés (jusqu'à aujourd'hui)
+  const actifs = admC.filter(c => c.info?.active && !["fermé","archivé","inactif"].includes(c.info.statut || "actif"));
+  const sans = actifs.filter(c => !(c.info.affectations || []).some(a => a.debut <= j && (!a.fin || a.fin >= j)));
+  const parC = actifs.map(c => { const ps = P.filter(a => a.contrat === c.numero);
+    return {c, n: ps.length, ss: new Set(ps.map(a => a.ss)).size, jp: ps.reduce((s, a) => s + jp(a), 0), auj: ps.filter(a => a.debut <= j && (!a.fin || a.fin >= j)).length}; });
+  const parA = [...new Set(P.map(a => a.ss))].sort().map(s => { const ps = P.filter(a => a.ss === s);
+    return {s, n: ps.length, contrats: [...new Set(ps.map(a => a.contrat))], jp: ps.reduce((x, a) => x + jp(a), 0), der: ps.map(a => a.fin || "en cours").sort().pop()}; });
+  box.innerHTML = `${sans.length ? `<p style="color:var(--warn)">⚠ Contrat(s) actif(s) sans arpenteur au chantier aujourd'hui : ${sans.map(c => esc(c.numero)).join(", ")}</p>` : `<p>Tous les contrats actifs ont au moins un arpenteur au chantier aujourd'hui.</p>`}
+    <div class="row" style="gap:16px;flex-wrap:wrap;align-items:flex-start">
+    <div class="tablewrap" style="flex:1;min-width:320px"><table><thead><tr><th>Contrat actif</th><th>Au chantier</th><th>Arpenteurs</th><th>Périodes</th><th>Jours-personnes</th></tr></thead><tbody>
+      ${parC.map(x => `<tr><td>${esc(x.c.numero)}</td><td>${x.auj}</td><td>${x.ss}</td><td>${x.n}</td><td>${x.jp}</td></tr>`).join("")}</tbody></table></div>
+    <div class="tablewrap" style="flex:1;min-width:320px"><table><thead><tr><th>Arpenteur</th><th>Contrats</th><th>Périodes (rotations)</th><th>Jours-personnes</th><th>Dernière fin</th></tr></thead><tbody>
+      ${parA.map(x => `<tr><td><b>${esc(x.s)}</b> ${esc(nomSS(x.s))}</td><td>${x.contrats.map(esc).join(", ")}</td><td>${x.n}</td><td>${x.jp}</td><td>${esc(x.der)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Aucune affectation.</td></tr>`}</tbody></table></div></div>
+    <p class="muted" style="margin:4px 0">Jours-personnes : jours de calendrier écoulés de chaque période, jusqu'à aujourd'hui (les périodes à venir comptent 0).</p>`;
+}
+function exporterAffCsv(){
+  const j = auj(), P = toutesPeriodes();
+  const cell = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const lignes = [["Contrat","Dossier","Statut_contrat","SS","Nom","Role","Debut","Fin","Etat","Jours_ecoules"]].concat(P.map(a => [a.contrat, a.nomC, a.statutC, a.ss, nomSS(a.ss), a.role || "", a.debut, a.fin || "",
+    a.debut > j ? "à venir" : (a.fin && a.fin < j) ? "terminée" : "en cours", a.debut > j ? 0 : nbJours(a.debut, a.fin && a.fin < j ? a.fin : j)]));
+  const blob = new Blob(["﻿" + lignes.map(l => l.map(cell).join(";")).join("\r\n")], {type: "text/csv"});
+  const u = URL.createObjectURL(blob), el = document.createElement("a"); el.href = u; el.download = `AFFECTATIONS_${(root?.name || "contrats").replace(/\W+/g, "_")}_${j}.csv`; el.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+}
+["vaDebut", "vaSem", "vaContrat"].forEach(id => $("#" + id).onchange = rendreVue);
+$("#vaCsv").onclick = exporterAffCsv;
 $("#fcNomOn").onchange = () => { $("#fcNom").hidden = !$("#fcNomOn").checked; if ($("#fcNomOn").checked && !$("#fcGabarit").value) $("#fcGabarit").value = GAB_DEF.map(g => g.join(" ")).join(" · "); };
 $("#fcVerifier").onclick = () => montrerVerif(lireFiche());
 $("#fcEnregistrer").onclick = enregistrerFiche;
