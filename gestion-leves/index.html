@@ -314,7 +314,7 @@ body.mode-depot nav[role="tablist"],body.mode-depot [data-panel]:not([data-panel
   </div>
 </section>
 
-<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.29 (2026-12-01).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
+<footer>Prototype – système de gestion des contrats Arpent-Nord. Version 0.30 (2026-12-03).<span class="lien-complet"> · <a href="./">Gestion des levés complète (calculateur)</a></span></footer>
 </main>
 
 <script>/* qrcode-generator 1.4.4 — (c) Kazuhiko Arase — licence MIT — https://github.com/kazuhikoarase/qrcode-generator */
@@ -440,11 +440,59 @@ function csvBuild(rows){
   return "\uFEFF" + IDX_COLS.join(";") + "\r\n" + rows.map(r => IDX_COLS.map(c => csvCell(r[c])).join(";")).join("\r\n") + (rows.length ? "\r\n" : "");
 }
 
+/* ===== Nomenclature d'un client (profil par contrat : CONTRAT_INFO.json → nomenclature) =====
+   Au chantier, on garde le nom du client (ex. REM 260430DSJ5RC163). L'outil le reconnaît et calcule l'équivalent NDA-001
+   (secteur = préfixe d'archivage + antenne + secteur; type et nature = leurs équivalents « nda »), ex. 260430RDSJ2INF63. */
+const GABARIT_DEFAUT = [["date",6],["antenne",1],["secteur",2],["type",1],["nature",3],["ss",2]];   // REM
+const gabaritDe = n => (Array.isArray(n?.gabarit) && n.gabarit.length) ? n.gabarit : GABARIT_DEFAUT;
+const longueurGab = n => gabaritDe(n).reduce((s, g) => s + (+g[1] || 0), 0);
+const profils = () => contrats.filter(c => c.info?.nomenclature && c.info?.statut !== "fermé").map(c => ({c, n: c.info.nomenclature}));
+const longueursCle = () => [...new Set([16, ...profils().map(p => longueurGab(p.n))])].sort((a, b) => b - a);
+const estCle = b => longueursCle().some(L => new RegExp(`^[A-Z0-9]{${L}}$`, "i").test(b));
+const secteursClient = c => { const n = c.info?.nomenclature; if (!n) return []; const pre = String(n.prefixe_archive || "").toUpperCase();
+  return (n.antennes || []).flatMap(a => (a.secteurs || []).map(x => pre + String(a.code).toUpperCase() + String(x.code).toUpperCase())).filter(x => x.length === 4); };
+function verifDateSS(r, aammjj, ss){
+  const aa = +aammjj.slice(0,2), mm = +aammjj.slice(2,4), jj = +aammjj.slice(4,6), dt = new Date(2000+aa, mm-1, jj);
+  r.date = `20${aammjj.slice(0,2)}-${aammjj.slice(2,4)}-${aammjj.slice(4,6)}`;
+  if (!/^\d{6}$/.test(aammjj) || dt.getMonth() !== mm-1 || dt.getDate() !== jj) r.erreurs.push(`date invalide (${aammjj})`);
+  r.ss = ss;
+  if (!/^\d\d$/.test(ss) || ss === "00") r.erreurs.push(`code arpenteur « ${ss} » invalide (01 à 99)`);
+  else if (Object.keys(ARPENTEURS).length && !ARPENTEURS[ss]) r.erreurs.push(`code arpenteur ${ss} absent de la liste`);
+  else if (Object.keys(ARP_HIST).length && !arpenteurA(ss, r.date)) r.erreurs.push(`code arpenteur ${ss} non attribué à la date du levé (${r.date})`);
+}
+function parseClient(s){
+  for (const {c, n} of profils()){
+    const gab = gabaritDe(n); if (s.length !== longueurGab(n)) continue;
+    const f = {}; let i = 0; for (const [k, L] of gab){ f[k] = s.slice(i, i + +L); i += +L; }
+    if (!/^\d{6}$/.test(f.date || "")) continue;
+    const pre = String(n.prefixe_archive || "").toUpperCase(), up = x => String(x ?? "").toUpperCase();
+    const ant = (n.antennes || []).find(a => up(a.code) === f.antenne);
+    const sec = ant && (ant.secteurs || []).find(x => up(x.code) === f.secteur);
+    const typ = (n.types || []).find(t => up(t.code) === f.type), nat = (n.natures || []).find(t => up(t.code) === f.nature);
+    const r = {nom:s, ok:false, erreurs:[], client:{profil: n.nom || "client", contrat: c.nom, nom: s,
+      antenne: ant?.nom || "", secteur: sec?.description || "", type: typ?.description || "", nature: nat?.description || ""}};
+    verifDateSS(r, f.date, f.ss);
+    if (!ant) r.erreurs.push(`${r.client.profil} : antenne « ${f.antenne} » inconnue du profil`);
+    else if (!sec) r.erreurs.push(`${r.client.profil} : secteur « ${f.secteur} » absent de l'antenne ${f.antenne} (${ant.nom || ""})`);
+    else if (sec.utilise === false) r.erreurs.push(`${r.client.profil} : secteur ${f.antenne}${f.secteur} marqué « non utilisé » dans le profil`);
+    if (!typ) r.erreurs.push(`${r.client.profil} : type « ${f.type} » inconnu du profil`);
+    else if (!TYPES[typ.nda]) r.erreurs.push(`${r.client.profil} : type ${f.type} sans équivalent NDA valide (« ${typ.nda ?? ""} »)`);
+    if (!nat) r.erreurs.push(`${r.client.profil} : nature « ${f.nature} » inconnue du profil`);
+    else if (!NAT[up(nat.nda)]) r.erreurs.push(`${r.client.profil} : nature ${f.nature} → « ${nat.nda ?? ""} » absente de la table NAT`);
+    r.sect = pre + f.antenne + f.secteur; r.typeNum = typ ? String(typ.nda) : ""; r.nat = nat ? up(nat.nda) : "";
+    r.client.nda = s.slice(0,6) === f.date ? f.date + r.sect + r.typeNum + r.nat + f.ss : "";
+    if (ant && typ && nat && r.client.nda.length !== 16) r.erreurs.push(`équivalent NDA-001 incomplet (${r.client.nda || "—"}) : vérifier le préfixe d'archivage du profil`);
+    r.ok = r.erreurs.length === 0;
+    return r;
+  }
+  return null;
+}
+
 /* ===== Nom de fichier de levé AAMMJJSECT#NATSS ===== */
 function parseLeve(name){
   const s = base(name).toUpperCase();
   const r = {nom:s, ok:false, erreurs:[]};
-  if (s.length !== 16){ r.erreurs.push(`${s.length} caractères au lieu de 16 (AAMMJJSECT#NATSS)`); return r; }
+  if (s.length !== 16){ const pc = parseClient(s); if (pc) return pc; r.erreurs.push(`${s.length} caractères au lieu de 16 (AAMMJJSECT#NATSS)`); return r; }
   const aa = +s.slice(0,2), mm = +s.slice(2,4), jj = +s.slice(4,6);
   r.date = `20${s.slice(0,2)}-${s.slice(2,4)}-${s.slice(4,6)}`;
   const dt = new Date(2000+aa, mm-1, jj);
@@ -473,7 +521,7 @@ function parseLeveFichier(name){
 // Secteurs d'un contrat : le code de niveau 3 (A005) est toujours valide; les secteurs ajoutés (WBS, chef-arpenteur) s'y ajoutent
 // Secteurs d'un contrat. Mode « contrat » : code de niveau 3 (A005) + secteurs additionnels. Mode « wbs » : uniquement les secteurs déclarés.
 const codesSecteurs = c => (c.info?.secteurs || []).map(x => typeof x === "string" ? x : x.code);
-const secteursDe = c => [...new Set([...(c.info?.mode_secteur === "wbs" ? [] : [sectDefaut(c.numero), c.info?.sect]), ...codesSecteurs(c)].filter(Boolean).map(x => String(x).toUpperCase()))];
+const secteursDe = c => [...new Set([...(c.info?.mode_secteur === "wbs" ? [] : [sectDefaut(c.numero), c.info?.sect]), ...codesSecteurs(c), ...secteursClient(c)].filter(Boolean).map(x => String(x).toUpperCase()))];
 const wbsSecteur = (c, code) => { const x = (c.info?.secteurs || []).find(y => String(y.code || y).toUpperCase() === code); return x && x.wbs || ""; };
 const descSecteur = (c, code) => { const x = (c.info?.secteurs || []).find(y => String(y.code || y).toUpperCase() === code); return x && x.description || ""; };
 const contratParSect = sect => contrats.find(c => secteursDe(c).includes(String(sect).toUpperCase()));
@@ -795,12 +843,12 @@ const RE_MODIF = /[-_ ]?MODIF$/i;
 const choisirModif = (noms, cle) => { const m = noms.filter(n => RE_MODIF.test(base(n))); const k = String(cle || "").toUpperCase();
   return m.find(n => base(n).toUpperCase().replace(/[-_ ]MODIF$/, "") === k) || m.sort((a, b) => a.length - b.length)[0] || ""; };
 // Clé de lot d'un fichier de levé : les 16 premiers caractères si le nom est suivi d'un suffixe (_MODIF, _V2…)
-function leveKey(n){ const b = base(n).toUpperCase(); const m = b.match(/^([A-Z0-9]{16})([-_ ].*)?$/); return m ? m[1] : b; }   // « -modif », « _MON », « FACTEUR 1 »… suivent leur levé (c. 112)
+function leveKey(n){ const b = base(n).toUpperCase(); for (const L of longueursCle()){ const m = b.match(new RegExp(`^([A-Z0-9]{${L}})([-_ ].*)?$`)); if (m) return m[1]; } return b; }   // 16 car. (NDA) ou longueur d'un profil client (REM : 15)   // « -modif », « _MON », « FACTEUR 1 »… suivent leur levé (c. 112)
 // Choisit le fichier de levé principal : nom exact (sans suffixe), sinon le premier .txt/.csv
 function choisirLeve(noms, indice){
   const t = noms.filter(n => !n.includes("/") && isLeve(n));
   const ind = indice ? indice.toUpperCase() : null;
-  return t.find(n => ind && base(n).toUpperCase() === ind) || t.find(n => /^[A-Z0-9]{16}$/i.test(base(n))) || t.find(n => !RE_MODIF.test(base(n))) || t[0] || null;
+  return t.find(n => ind && base(n).toUpperCase() === ind) || t.find(n => estCle(base(n))) || t.find(n => !RE_MODIF.test(base(n))) || t[0] || null;
 }
 function addItems(items){
   for (const it of items){
@@ -879,7 +927,7 @@ function renderPending(){
     const pr = l.parse;
     return `<div class="lot">
       <div class="lot-head"><span class="lot-name">${esc(l.nom)}</span>${etat}</div>
-      ${pr ? `<div class="chips">${pr.date?`<span class="chip">${pr.date}</span>`:""}${pr.sect?`<span class="chip">Secteur ${esc(pr.sect)}</span>`:""}${TYPES[pr.typeNum]?`<span class="chip">${TYPES[pr.typeNum]}</span>`:""}${NAT[pr.nat]?`<span class="chip">${esc(pr.nat)} – ${esc(NAT[pr.nat])}</span>`:""}${arpenteurA(pr.ss, pr.date)?`<span class="chip">${esc(arpenteurA(pr.ss, pr.date))}</span>`:""}${modif?`<span class="chip">Version _MODIF incluse</span>`:""}</div>` : ""}
+      ${pr ? `<div class="chips">${pr.date?`<span class="chip">${pr.date}</span>`:""}${pr.sect?`<span class="chip">Secteur ${esc(pr.sect)}</span>`:""}${TYPES[pr.typeNum]?`<span class="chip">${TYPES[pr.typeNum]}</span>`:""}${NAT[pr.nat]?`<span class="chip">${esc(pr.nat)} – ${esc(NAT[pr.nat])}</span>`:""}${arpenteurA(pr.ss, pr.date)?`<span class="chip">${esc(arpenteurA(pr.ss, pr.date))}</span>`:""}${pr.client?`<span class="chip" title="Nom du client conservé au chantier; renommé à l'archivage">Nom ${esc(pr.client.profil)}${pr.client.nda ? ` · NDA : ${esc(pr.client.nda)}` : ""}</span>`:""}${modif?`<span class="chip">Version _MODIF incluse</span>`:""}</div>` : ""}
       ${pr && pr.erreurs.length ? `<ul class="err">${pr.erreurs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
       ${pr && !pr.ok && l.leveNom ? `<div class="corr">
         <div class="row" style="align-items:flex-start">
@@ -1034,7 +1082,7 @@ function renderBoite(){
       ${ls.map(l => `<div class="lot">
         <div class="lot-head"><span class="lot-name">${esc(l.nom)}</span>
           <span>${l.date > vu ? `<span class="state new">Nouveau</span> ` : ""}${!l.parse ? `<span class="state warn">Documents</span>` : l.parse.ok ? `<span class="state ok">Conforme</span>` : `<span class="state warn">À vérifier</span>`}</span></div>
-        <p class="small muted" style="margin:4px 0">${esc(l.date)} · ${esc(l.meta?.depose_par || "déposé directement dans le dossier")} · ${l.fichiers.length} fichier(s)${l.meta?.remarque ? ` · « ${esc(l.meta.remarque)} »` : ""}${l.meta?.nom_terrain ? ` · renommé au dépôt (terrain : ${esc(l.meta.nom_terrain)})` : ""}</p>
+        <p class="small muted" style="margin:4px 0">${esc(l.date)} · ${esc(l.meta?.depose_par || "déposé directement dans le dossier")} · ${l.fichiers.length} fichier(s)${l.meta?.remarque ? ` · « ${esc(l.meta.remarque)} »` : ""}${l.meta?.nom_terrain ? ` · renommé au dépôt (terrain : ${esc(l.meta.nom_terrain)})` : ""}${l.parse?.client ? ` · nom ${esc(l.parse.client.profil)}${l.parse.client.nda ? `, équivalent NDA-001 : <b>${esc(l.parse.client.nda)}</b>` : ""}` : ""}</p>
         ${l.meta?.motif ? `<p class="small" style="margin:4px 0;color:var(--warn)">Motif de l'arpenteur : ${esc(l.meta.motif)}</p>` : ""}
         ${l.parse && !l.parse.ok ? `<ul class="err">${l.parse.erreurs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}
         ${l.parse && !l.parse.ok && l.leve ? `<div class="corr" data-corrbox="${esc(l.nom)}" hidden>
@@ -1107,6 +1155,9 @@ async function corrigerDansBoite(l, corr){
   await scanBoite();
 }
 async function repartir(liste){
+  // 0.30 : les noms d'un client sont reconnus; le renommage NDA-001 à la répartition arrive à l'étape suivante
+  const clients = liste.filter(l => l.parse?.client);
+  if (clients.length){ alert(`Répartition en attente pour ${clients.map(l => l.nom).join(", ")} : nom ${clients[0].parse.client.profil}, le renommage vers la NDA-001 sera ajouté à la prochaine version. Ces lots restent dans la boîte.`); liste = liste.filter(l => !l.parse?.client); if (!liste.length) return; }
   const depot = await dir(root, [DEPOT]);
   const parContrat = {};
   for (const l of liste) (parContrat[l.contrat] ??= []).push(l);
