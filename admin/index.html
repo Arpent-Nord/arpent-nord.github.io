@@ -476,7 +476,7 @@ td input[type=date]{padding:2px 4px;font-size:.84rem}
   </div>
 </section>
 
-<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.12 (2026-12-03) · Réception des documents M-003 v0.2.</footer>
+<footer>Administration – système de gestion des contrats Arpent-Nord. Version 0.12 b (2026-12-03) · Réception des documents M-003 v0.2.</footer>
 </main>
 
 <script>
@@ -808,9 +808,13 @@ async function chargerContratsAdm(){
     <td>${c.info?.nomenclature ? `${esc(c.info.nomenclature.nom || "client")} · ${secteursArch(c.info.nomenclature).length} secteurs` : "—"}</td>
     <td>${(c.info?.affectations || []).length ? `${c.info.affectations.length} période(s)` : "—"}</td>
     <td><button class="btn small" data-fiche="${i}">Ouvrir la fiche</button></td></tr>`).join("")}</tbody></table></div>
-    <p class="small muted">La liste <code>contrats</code> de reference.json est réécrite à chaque enregistrement d'une fiche (contrats activés, statut actif). <button class="btn small" id="btnRefContrats">Réécrire maintenant</button></p>` : "Aucun dossier AN- ou MA- dans ce dossier.";
+    <p class="small muted">La liste <code>contrats</code> de reference.json est réécrite à chaque enregistrement d'une fiche (contrats activés, statut actif). <button class="btn small" id="btnRefContrats">Réécrire maintenant</button> <span id="refContratsMsg"></span></p>` : "Aucun dossier AN- ou MA- dans ce dossier.";
   box.querySelectorAll("[data-fiche]").forEach(b => b.onclick = () => ouvrirFiche(admC[+b.dataset.fiche]));
-  const br = $("#btnRefContrats"); if (br) br.onclick = async () => { try { const n = await ecrireContratsRef(); log("#contratsLog", `reference.json : ${n} contrat(s) inscrit(s).`); } catch(e){ log("#contratsLog", `Échec : ${e.message}`); } };
+  const br = $("#btnRefContrats"); if (br) br.onclick = async () => {   // résultat affiché à côté du bouton (le journal est en bas de la fiche)
+    const msgR = t => { const s = $("#refContratsMsg"); if (s) s.innerHTML = t; };
+    try { const n = await ecrireContratsRef(); const na = (ref?.affectations || []).length; const t = `reference.json réécrit à ${horo().slice(11)} : ${n} contrat(s), ${na} affectation(s) en cours ou à venir.`;
+      msgR(`<span class="state ok">✓ ${esc(t)}</span>`); log("#contratsLog", t); }
+    catch(e){ msgR(`<span class="state bad">Échec : ${esc(e.message)}</span>`); log("#contratsLog", `Échec : ${e.message}`); } };
 }
 const tsv = t => String(t || "").split(/\r?\n/).map(l => l.split("\t").map(x => x.trim())).filter(r => r.some(Boolean));
 function ouvrirFiche(c){
