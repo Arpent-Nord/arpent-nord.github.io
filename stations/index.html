@@ -702,6 +702,8 @@ h2{font:700 1.35rem/1.15 var(--f-display);margin:0 0 10px}
 .mapbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .mapbar select{font:inherit;padding:3px 6px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 3px 0 8px;vertical-align:-1px;border:1px solid #fff;box-shadow:0 0 0 1px #0003}
+.legend i.sout{background:#fff;box-shadow:0 0 0 2px #3b3b8f}
+.legend i.nvis{background:#fff;border:2px dashed #222;box-shadow:none}
 .legend i.ctr{border-radius:3px;background:#0b6e69}
 #map{height:min(68vh,720px);background:#dfe5e7}
 #netMsg{padding:6px 12px;background:var(--warn-soft);color:var(--warn)}
@@ -745,9 +747,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:16px}
   <div class="mapbar">
     <label class="small">Entité <select id="fEnt"><option value="">Toutes</option><option value="AN">Arpent-Nord</option><option value="MA">MECATECH</option></select></label>
     <label class="small">État <select id="fEtat"><option value="">Tous</option><option value="bonne">Bonne</option><option value="orange">À vérifier / endommagée</option><option value="gris">Détruite / introuvable / déplacée</option></select></label>
+    <label class="small">Accès <select id="fMil"><option value="">Tous</option><option value="surface">Surface</option><option value="souterrain">Souterraine</option><option value="non_visible">Non visible / masquée</option></select></label>
     <button class="btn small" id="bLoc">◎ Ma position</button>
     <button class="btn small" id="bAll">Tout voir</button>
-    <span class="legend small"><i style="background:#1d8a3a"></i>bonne <i style="background:#e08a00"></i>à vérifier / endommagée <i style="background:#8a949a"></i>détruite / introuvable / déplacée <i class="ctr"></i>contrat</span>
+    <span class="legend small"><i style="background:#1d8a3a"></i>bonne <i style="background:#e08a00"></i>à vérifier / endommagée <i style="background:#8a949a"></i>détruite / introuvable / déplacée <i class="ctr"></i>contrat <i class="sout"></i>souterraine <i class="nvis"></i>non visible</span>
   </div>
   <div id="map"></div>
   <div id="netMsg" class="small" hidden></div>
@@ -758,7 +761,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:16px}
   <div id="lst" class="small muted">—</div>
 </section>
 
-<footer>Carte des stations – Arpent-Nord / MECATECH. Version 0.1 (2026-12-04). Fond de carte © contributeurs OpenStreetMap.</footer>
+<footer>Carte des stations – Arpent-Nord / MECATECH. Version 0.2 (2026-12-07). Fond de carte © contributeurs OpenStreetMap.</footer>
 </main>
 
 <script>/* Leaflet 1.9.4 — https://leafletjs.com — licence BSD-2 */
@@ -779,6 +782,10 @@ const RE_CONTRAT = /^((AN|MA)-\d{2}-\d{3,4})(?=$|[_ ])/i;
 const ETAT_LIB = {bonne:"Bonne", endommagee:"Endommagée", detruite:"Détruite", introuvable:"Introuvable", deplacee:"Déplacée", a_verifier:"À vérifier"};
 const couleur = (etat, sig) => sig ? "#e08a00" : ({bonne:"#1d8a3a", endommagee:"#e08a00", a_verifier:"#e08a00", detruite:"#8a949a", introuvable:"#8a949a", deplacee:"#8a949a"}[etat] || "#1d8a3a");
 const groupeEtat = (etat, sig) => sig || etat === "endommagee" || etat === "a_verifier" ? "orange" : ["detruite","introuvable","deplacee"].includes(etat) ? "gris" : "bonne";
+// Milieu de la station (Fiches signalétiques) : milieu = surface | souterrain | interieur | toiture ; non_visible = true si masquée / non visible
+const MILIEU_LIB = {surface:"En surface", souterrain:"Souterraine (tunnel, quai, galerie)", interieur:"À l'intérieur d'un bâtiment", toiture:"Sur toiture"};
+const estSout = p => p.milieu === "souterrain";
+const estNonVis = p => p.non_visible === true || p.non_visible === "true" || p.visible === false;
 const horo = () => new Date().toISOString();
 function msg(t, k = "ok"){ $("#msg").innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ""; }
 const dist = (a, b) => { const R = 6371000, r = x => x * Math.PI / 180, dLa = r(b[1] - a[1]), dLo = r(b[0] - a[0]);
@@ -868,7 +875,7 @@ async function reconstruire(){
       if (memes.length){ g++; const tous = [s, ...memes], cs = [...new Set(tous.map(t => t.properties.contrat))];
         tous.forEach(t => { t.properties.groupe = `G${g}`; t.properties.autres_contrats = cs.filter(c => c !== t.properties.contrat); }); }
     }
-    const base = {type:"FeatureCollection", schema:"AN-STATIONS-BASE/1", maj: horo(), outil:"Carte des stations 0.1",
+    const base = {type:"FeatureCollection", schema:"AN-STATIONS-BASE/1", maj: horo(), outil:"Carte des stations 0.2",
       racines: actifs.map(r => r.nom), nb_contrats: contrats.length, nb_stations: stations.length, contrats, features: stations};
     const txt = JSON.stringify(base);
     const ecrits = [];
@@ -899,13 +906,15 @@ tuiles.on("tileerror", () => { if (++erreursTuiles === 3){ $("#netMsg").hidden =
 tuiles.on("tileload", () => { erreursTuiles = 0; $("#netMsg").hidden = true; });
 const coucheC = L.layerGroup().addTo(map), coucheS = L.layerGroup().addTo(map);
 const SEUIL = 14;   // en deçà : centroïdes des contrats ; au-delà : stations
-function visible(p){ const f1 = $("#fEnt").value, f2 = $("#fEtat").value;
-  return (!f1 || p.entite === f1) && (!f2 || groupeEtat(p.etat, p.signalements_en_attente) === f2); }
+function visible(p){ const f1 = $("#fEnt").value, f2 = $("#fEtat").value, f3 = $("#fMil").value;
+  const m = !f3 || (f3 === "souterrain" ? estSout(p) : f3 === "non_visible" ? estNonVis(p) : (!estSout(p) && !estNonVis(p)));
+  return m && (!f1 || p.entite === f1) && (!f2 || groupeEtat(p.etat, p.signalements_en_attente) === f2); }
 function popupStation(p){
   const et = p.signalements_en_attente ? `<b style="color:#b06a00">Signalement en attente : ${esc(ETAT_LIB[p.signalement_etat] || p.signalement_etat)}</b> (à confirmer au bureau)<br>` : "";
   return `<b>${esc(p.matricule)}</b> · ${esc(p.type_lib || p.type || "")}<br>
     ${esc(p.contrat)} — ${esc(p.nom_dossier.slice(p.contrat.length).replace(/^[ _-]+/, ""))}<br>
     État : <b>${esc(ETAT_LIB[p.etat] || p.etat || "bonne")}</b>${p.etat_date ? ` (${esc(p.etat_date)}${p.etat_par ? ", " + esc(p.etat_par) : ""})` : ""}${p.etat_note ? `<br><i>${esc(p.etat_note)}</i>` : ""}<br>${et}
+    ${estSout(p) || estNonVis(p) || (p.milieu && p.milieu !== "surface") ? `<b style="color:#3b3b8f">${[p.milieu && MILIEU_LIB[p.milieu], estNonVis(p) && "Non visible / masquée"].filter(Boolean).map(esc).join(" · ")}</b>${p.visibilite_note ? " — " + esc(p.visibilite_note) : ""}<br>` : ""}
     ${p.description ? esc(p.description) + "<br>" : ""}${p.acces ? "Accès : " + esc(p.acces) + "<br>" : ""}
     Révision ${esc(p.revision || "0")} · ${esc(p.date || "")} · ${esc(p.proj || "")} N ${esc(p.n)} E ${esc(p.e)}${p.z !== "" && p.z != null ? " Z " + esc(p.z) : ""}<br>
     ${p.autres_contrats?.length ? `Aussi dans : ${p.autres_contrats.map(esc).join(", ")}<br>` : ""}
@@ -922,14 +931,15 @@ function dessiner(cadrer = false){
     m.bindTooltip(`${esc(c.nom_dossier)}${c.site ? " — " + esc(c.site) : ""}<br>${n} station(s)${sg ? `, ${sg} signalement(s) en attente` : ""}`);
     m.on("click", () => c.bbox ? map.fitBounds([[c.bbox[1], c.bbox[0]], [c.bbox[3], c.bbox[2]]], {padding: [40, 40], maxZoom: 18}) : map.setView([c.centroide[1], c.centroide[0]], 17)); }
   if (proches) for (const f of st){ const p = f.properties, [lo, la] = f.geometry.coordinates;
-    L.circleMarker([la, lo], {radius: 8, color: "#fff", weight: 2, fillColor: couleur(p.etat, p.signalements_en_attente), fillOpacity: 1}).addTo(coucheS)
+    const so = estSout(p), nv = estNonVis(p);
+    L.circleMarker([la, lo], {radius: so || nv ? 9 : 8, color: so ? "#3b3b8f" : nv ? "#222" : "#fff", weight: so || nv ? 3 : 2, dashArray: nv ? "3 3" : null, fillColor: couleur(p.etat, p.signalements_en_attente), fillOpacity: 1}).addTo(coucheS)
       .bindTooltip(esc(p.matricule), {permanent: z >= 17, direction: "right", offset: [8, 0], className: "lbl"}).bindPopup(() => popupStation(p)); }
   if (cadrer && cs.length){ const pts = cs.filter(c => c.centroide).map(c => [c.centroide[1], c.centroide[0]]); if (pts.length) map.fitBounds(pts, {padding: [60, 60], maxZoom: 12}); }
   $("#lst").innerHTML = (BASE.contrats || []).length ? `<div class="tablewrap"><table><thead><tr><th>Contrat</th><th>Site</th><th>Entité</th><th>Stations</th><th>Signalements</th><th>Mise à jour</th></tr></thead><tbody>${BASE.contrats.map(c => `<tr data-c="${esc(c.contrat)}" style="cursor:pointer"><td><b>${esc(c.contrat)}</b></td><td>${esc(c.site || c.nom_dossier)}</td><td>${c.entite === "MA" ? "MECATECH" : "Arpent-Nord"}</td><td>${c.nb_stations}</td><td>${c.signalements || ""}</td><td>${esc(String(c.maj || "").slice(0, 10))}</td></tr>`).join("")}</tbody></table></div>` : "Aucun contrat.";
   $("#lst").querySelectorAll("[data-c]").forEach(tr => tr.onclick = () => { const c = BASE.contrats.find(x => x.contrat === tr.dataset.c); if (c?.bbox) map.fitBounds([[c.bbox[1], c.bbox[0]], [c.bbox[3], c.bbox[2]]], {padding: [40, 40], maxZoom: 18}); $("#map").scrollIntoView({behavior: "smooth"}); });
 }
 map.on("zoomend", () => dessiner());
-["fEnt", "fEtat"].forEach(id => $("#" + id).onchange = () => dessiner());
+["fEnt", "fEtat", "fMil"].forEach(id => $("#" + id).onchange = () => dessiner());
 $("#bAll").onclick = () => dessiner(true);
 // Fiche ouverte localement (PC, sans adresse SharePoint) : lecture du PDF par le dossier ajouté
 map.on("popupopen", e => { const b = e.popup.getElement().querySelector("[data-local]"); if (!b) return;
