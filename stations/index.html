@@ -703,6 +703,7 @@ h2{font:700 1.35rem/1.15 var(--f-display);margin:0 0 10px}
 .mapbar select{font:inherit;padding:3px 6px}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin:0 3px 0 8px;vertical-align:-1px;border:1px solid #fff;box-shadow:0 0 0 1px #0003}
 .legend i.sout{background:#fff;box-shadow:0 0 0 2px #3b3b8f}
+.legend i.intr{background:#fff;box-shadow:0 0 0 2px #8a5a00}
 .legend i.nvis{background:#fff;border:2px dashed #222;box-shadow:none}
 .legend i.ctr{border-radius:3px;background:#0b6e69}
 #map{height:min(68vh,720px);background:#dfe5e7}
@@ -747,10 +748,10 @@ footer{color:var(--muted);font-size:.85rem;margin-top:16px}
   <div class="mapbar">
     <label class="small">Entité <select id="fEnt"><option value="">Toutes</option><option value="AN">Arpent-Nord</option><option value="MA">MECATECH</option></select></label>
     <label class="small">État <select id="fEtat"><option value="">Tous</option><option value="bonne">Bonne</option><option value="orange">À vérifier / endommagée</option><option value="gris">Détruite / introuvable / déplacée</option></select></label>
-    <label class="small">Accès <select id="fMil"><option value="">Tous</option><option value="surface">Surface</option><option value="souterrain">Souterraine</option><option value="non_visible">Non visible / masquée</option></select></label>
+    <label class="small">Accès <select id="fMil"><option value="">Tous</option><option value="surface">Surface</option><option value="souterrain">Souterraine</option><option value="interieur">Intérieur d'un bâtiment</option><option value="non_visible">Non visible / masquée</option></select></label>
     <button class="btn small" id="bLoc">◎ Ma position</button>
     <button class="btn small" id="bAll">Tout voir</button>
-    <span class="legend small"><i style="background:#1d8a3a"></i>bonne <i style="background:#e08a00"></i>à vérifier / endommagée <i style="background:#8a949a"></i>détruite / introuvable / déplacée <i class="ctr"></i>contrat <i class="sout"></i>souterraine <i class="nvis"></i>non visible</span>
+    <span class="legend small"><i style="background:#1d8a3a"></i>bonne <i style="background:#e08a00"></i>à vérifier / endommagée <i style="background:#8a949a"></i>détruite / introuvable / déplacée <i class="ctr"></i>contrat <i class="sout"></i>souterraine <i class="intr"></i>intérieur <i class="nvis"></i>non visible</span>
   </div>
   <div id="map"></div>
   <div id="netMsg" class="small" hidden></div>
@@ -785,6 +786,7 @@ const groupeEtat = (etat, sig) => sig || etat === "endommagee" || etat === "a_ve
 // Milieu de la station (Fiches signalétiques) : milieu = surface | souterrain | interieur | toiture ; non_visible = true si masquée / non visible
 const MILIEU_LIB = {surface:"En surface", souterrain:"Souterraine (tunnel, quai, galerie)", interieur:"À l'intérieur d'un bâtiment", toiture:"Sur toiture"};
 const estSout = p => p.milieu === "souterrain";
+const estInt = p => p.milieu === "interieur";
 const estNonVis = p => p.non_visible === true || p.non_visible === "true" || p.visible === false;
 const horo = () => new Date().toISOString();
 function msg(t, k = "ok"){ $("#msg").innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ""; }
@@ -907,7 +909,7 @@ tuiles.on("tileload", () => { erreursTuiles = 0; $("#netMsg").hidden = true; });
 const coucheC = L.layerGroup().addTo(map), coucheS = L.layerGroup().addTo(map);
 const SEUIL = 14;   // en deçà : centroïdes des contrats ; au-delà : stations
 function visible(p){ const f1 = $("#fEnt").value, f2 = $("#fEtat").value, f3 = $("#fMil").value;
-  const m = !f3 || (f3 === "souterrain" ? estSout(p) : f3 === "non_visible" ? estNonVis(p) : (!estSout(p) && !estNonVis(p)));
+  const m = !f3 || (f3 === "souterrain" ? estSout(p) : f3 === "interieur" ? estInt(p) : f3 === "non_visible" ? estNonVis(p) : (!estSout(p) && !estInt(p) && !estNonVis(p)));
   return m && (!f1 || p.entite === f1) && (!f2 || groupeEtat(p.etat, p.signalements_en_attente) === f2); }
 function popupStation(p){
   const et = p.signalements_en_attente ? `<b style="color:#b06a00">Signalement en attente : ${esc(ETAT_LIB[p.signalement_etat] || p.signalement_etat)}</b> (à confirmer au bureau)<br>` : "";
@@ -931,8 +933,8 @@ function dessiner(cadrer = false){
     m.bindTooltip(`${esc(c.nom_dossier)}${c.site ? " — " + esc(c.site) : ""}<br>${n} station(s)${sg ? `, ${sg} signalement(s) en attente` : ""}`);
     m.on("click", () => c.bbox ? map.fitBounds([[c.bbox[1], c.bbox[0]], [c.bbox[3], c.bbox[2]]], {padding: [40, 40], maxZoom: 18}) : map.setView([c.centroide[1], c.centroide[0]], 17)); }
   if (proches) for (const f of st){ const p = f.properties, [lo, la] = f.geometry.coordinates;
-    const so = estSout(p), nv = estNonVis(p);
-    L.circleMarker([la, lo], {radius: so || nv ? 9 : 8, color: so ? "#3b3b8f" : nv ? "#222" : "#fff", weight: so || nv ? 3 : 2, dashArray: nv ? "3 3" : null, fillColor: couleur(p.etat, p.signalements_en_attente), fillOpacity: 1}).addTo(coucheS)
+    const so = estSout(p), it = estInt(p), nv = estNonVis(p);
+    L.circleMarker([la, lo], {radius: so || it || nv ? 9 : 8, color: so ? "#3b3b8f" : it ? "#8a5a00" : nv ? "#222" : "#fff", weight: so || it || nv ? 3 : 2, dashArray: nv ? "3 3" : null, fillColor: couleur(p.etat, p.signalements_en_attente), fillOpacity: 1}).addTo(coucheS)
       .bindTooltip(esc(p.matricule), {permanent: z >= 17, direction: "right", offset: [8, 0], className: "lbl"}).bindPopup(() => popupStation(p)); }
   if (cadrer && cs.length){ const pts = cs.filter(c => c.centroide).map(c => [c.centroide[1], c.centroide[0]]); if (pts.length) map.fitBounds(pts, {padding: [60, 60], maxZoom: 12}); }
   $("#lst").innerHTML = (BASE.contrats || []).length ? `<div class="tablewrap"><table><thead><tr><th>Contrat</th><th>Site</th><th>Entité</th><th>Stations</th><th>Signalements</th><th>Mise à jour</th></tr></thead><tbody>${BASE.contrats.map(c => `<tr data-c="${esc(c.contrat)}" style="cursor:pointer"><td><b>${esc(c.contrat)}</b></td><td>${esc(c.site || c.nom_dossier)}</td><td>${c.entite === "MA" ? "MECATECH" : "Arpent-Nord"}</td><td>${c.nb_stations}</td><td>${c.signalements || ""}</td><td>${esc(String(c.maj || "").slice(0, 10))}</td></tr>`).join("")}</tbody></table></div>` : "Aucun contrat.";
