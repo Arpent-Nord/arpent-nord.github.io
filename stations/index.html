@@ -714,6 +714,7 @@ h2{font:700 1.35rem/1.15 var(--f-display);margin:0 0 10px}
 .tablewrap{overflow:auto} table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 footer{color:var(--muted);font-size:.85rem;margin-top:16px}
 .leaflet-popup-content{font:14px/1.45 var(--f-body)}
+.leaflet-control-layers{font:13px/1.4 var(--f-body)}
 </style>
 </head>
 <body>
@@ -762,7 +763,7 @@ footer{color:var(--muted);font-size:.85rem;margin-top:16px}
   <div id="lst" class="small muted">—</div>
 </section>
 
-<footer>Carte des stations – Arpent-Nord / MECATECH. Version 0.2 (2026-12-07). Fond de carte © contributeurs OpenStreetMap.</footer>
+<footer>Carte des stations – Arpent-Nord / MECATECH. Version 0.3 (2026-12-07). Fonds de carte : plan © contributeurs OpenStreetMap; satellite © Esri.</footer>
 </main>
 
 <script>/* Leaflet 1.9.4 — https://leafletjs.com — licence BSD-2 */
@@ -877,7 +878,7 @@ async function reconstruire(){
       if (memes.length){ g++; const tous = [s, ...memes], cs = [...new Set(tous.map(t => t.properties.contrat))];
         tous.forEach(t => { t.properties.groupe = `G${g}`; t.properties.autres_contrats = cs.filter(c => c !== t.properties.contrat); }); }
     }
-    const base = {type:"FeatureCollection", schema:"AN-STATIONS-BASE/1", maj: horo(), outil:"Carte des stations 0.2",
+    const base = {type:"FeatureCollection", schema:"AN-STATIONS-BASE/1", maj: horo(), outil:"Carte des stations 0.3",
       racines: actifs.map(r => r.nom), nb_contrats: contrats.length, nb_stations: stations.length, contrats, features: stations};
     const txt = JSON.stringify(base);
     const ecrits = [];
@@ -902,10 +903,20 @@ $("#fIdx").onchange = async e => { const f = e.target.files[0]; e.target.value =
 
 /* ===== Carte ===== */
 const map = L.map("map", {zoomControl: true, preferCanvas: true}).setView([47.2, -71.5], 6);
-const tuiles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 20, maxNativeZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
+// Fonds de carte : Plan (OpenStreetMap, par défaut) ou Satellite (Esri World Imagery); choix gardé sur l'appareil
+const fonds = {
+  "Plan": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 20, maxNativeZoom: 19, attribution: "© contributeurs OpenStreetMap"}),
+  "Satellite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxZoom: 20, maxNativeZoom: 19, attribution: "Imagerie © Esri, Maxar, Earthstar Geographics"})
+};
+let fondNom = "Plan"; try { if (localStorage.getItem("an.stations.fond") === "Satellite") fondNom = "Satellite"; } catch {}
+fonds[fondNom].addTo(map);
+L.control.layers(fonds, null, {position: "topright", collapsed: false}).addTo(map);
+map.on("baselayerchange", e => { try { localStorage.setItem("an.stations.fond", e.name); } catch {} erreursTuiles = 0; $("#netMsg").hidden = true; });
 let erreursTuiles = 0;
-tuiles.on("tileerror", () => { if (++erreursTuiles === 3){ $("#netMsg").hidden = false; $("#netMsg").textContent = "Fond de carte indisponible (pas de réseau) : les contrats, les stations et votre position restent affichés."; } });
-tuiles.on("tileload", () => { erreursTuiles = 0; $("#netMsg").hidden = true; });
+Object.values(fonds).forEach(t => {
+  t.on("tileerror", () => { if (++erreursTuiles === 3){ $("#netMsg").hidden = false; $("#netMsg").textContent = "Fond de carte indisponible (pas de réseau) : les contrats, les stations et votre position restent affichés."; } });
+  t.on("tileload", () => { erreursTuiles = 0; $("#netMsg").hidden = true; });
+});
 const coucheC = L.layerGroup().addTo(map), coucheS = L.layerGroup().addTo(map);
 const SEUIL = 14;   // en deçà : centroïdes des contrats ; au-delà : stations
 function visible(p){ const f1 = $("#fEnt").value, f2 = $("#fEtat").value, f3 = $("#fMil").value;
